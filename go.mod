@@ -1,8 +1,14 @@
 module usb-secret-scanner
 
-go 1.23.4
+go 1.24.1
 
-require github.com/wailsapp/wails/v2 v2.9.2
+require (
+	github.com/caarlos0/env/v6 v6.10.1
+	github.com/ledongthuc/pdf v0.0.0-20261020125853-5e46805f718e
+	github.com/richardlehane/mscfb v1.0.10
+	github.com/wailsapp/wails/v2 v2.9.2
+	gopkg.in/yaml.v3 v3.0.1
+)
 
 require (
 	github.com/bep/debounce v1.2.1 // indirect
@@ -20,6 +26,7 @@ require (
 	github.com/mattn/go-isatty v0.0.19 // indirect
 	github.com/pkg/browser v0.0.0-20210911075715-681adbf594b8 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
+	github.com/richardlehane/msoleps v1.0.3 // indirect
 	github.com/rivo/uniseg v0.4.4 // indirect
 	github.com/samber/lo v1.38.1 // indirect
 	github.com/tkrajina/go-reflector v0.5.6 // indirect
