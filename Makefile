@@ -37,3 +37,10 @@ tools:
 ## clean: xóa build artifacts  
 clean:  
 	rm -rf $(BUILD_DIR) tmp scanner/tmp  
+
+## verify: build + vet + cross-compile check nhanh  
+verify:  
+	go build ./...  
+	go vet ./...  
+	GOOS=windows GOARCH=amd64 go build ./internal/...  
+	@echo "Ok bro !!!"  
