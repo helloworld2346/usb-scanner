@@ -1,0 +1,12 @@
+root = "."  
+tmp_dir = "tmp"  
+  
+[build]  
+  bin = "./tmp/scanner-dev"  
+  cmd = "go build -o ./tmp/scanner-dev ."  
+  include_ext = ["go", "yaml", "json"]  
+  exclude_dir = ["frontend", "tmp", "scanner", "testdata", "tools"]  
+  delay = 500  
+  
+[misc]  
+  clean_on_exit = true  

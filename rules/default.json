@@ -1,0 +1,9 @@
+{  
+  "name": "default",  
+  "rules": [  
+    { "id": "r1", "pattern": "TUYỆT\\s*MẬT", "is_regex": true,  "type": "text",  "case_sensitive": false, "score": 40, "case": "TUYET_MAT" },  
+    { "id": "r2", "pattern": "TỐI\\s*MẬT",   "is_regex": true,  "type": "text",  "case_sensitive": false, "score": 30, "case": "TOI_MAT" },  
+    { "id": "r3", "pattern": "\\bMẬT\\b",    "is_regex": true,  "type": "text",  "case_sensitive": false, "score": 15, "case": "MAT" },  
+    { "id": "r4", "pattern": "TUYỆT\\s*MẬT", "is_regex": true,  "type": "stamp", "case_sensitive": false, "score": 40, "case": "TUYET_MAT", "requires": "ocr" }  
+  ]  
+}  

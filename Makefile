@@ -1,0 +1,39 @@
+BINARY      := scanner  
+WIN_BINARY  := scanner.exe  
+BUILD_DIR   := build/bin  
+export CGO_ENABLED=0  
+  
+.PHONY: dev air build-win build-mac test tidy clean tools  
+  
+## dev: chạy wails dev (hot reload frontend + backend)  
+dev:  
+	wails dev  
+  
+## air: chạy air reload Go backend (headless/dev internal logic)  
+air:  
+	air  
+  
+## build-win: cross-build Windows amd64 -> build/bin/scanner.exe  
+build-win:  
+	wails build -platform windows/amd64 -clean -o $(WIN_BINARY)  
+  
+## build-mac: build macOS app  
+build-mac:  
+	wails build -platform darwin/universal -clean  
+  
+## test: chạy unit test  
+test:  
+	go test ./...  
+  
+## tidy: go mod tidy + frontend install  
+tidy:  
+	go mod tidy  
+	cd frontend && npm install  
+  
+## tools: đóng gói tools.dat từ tools/ (tesseract.exe, pdftoppm.exe, tessdata/)  
+tools:  
+	cd tools && zip -r ../tools.dat . && cd ..  
+  
+## clean: xóa build artifacts  
+clean:  
+	rm -rf $(BUILD_DIR) tmp scanner/tmp  

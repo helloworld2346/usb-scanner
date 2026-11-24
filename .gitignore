@@ -1,0 +1,10 @@
+build/  
+tmp/  
+scanner/tmp/  
+node_modules/  
+frontend/dist/  
+tools/  
+tools.dat  
+.DS_Store  
+
+project_rule.md
