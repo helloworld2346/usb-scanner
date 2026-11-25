@@ -80,10 +80,7 @@ func (a *App) StartScan(roots []string) error {
 		defer func() { a.mu.Lock(); a.cancel = nil; a.mu.Unlock() }()
 
 		// checkpoint: resume chỉ quét file mới/đổi (spec §7)
-		outDir := a.cfg.Report.OutputDir
-		if outDir == "" {
-			outDir = filepath.Join(a.cfg.ExeDir, "scanner")
-		}
+		outDir := config.OutputDir(a.cfg.ExeDir, a.cfg.Report.OutputDir)
 		cpPath := filepath.Join(outDir, "checkpoint.json")
 		hash := history.ConfigHash(a.configHashParts()...)
 		seen := history.Load(cpPath).ValidFor(hash)
@@ -169,10 +166,7 @@ func (a *App) GetResults() map[string]any {
 
 // ListReports liệt kê scan_report_* trong scanner/ cho tab Lịch sử.
 func (a *App) ListReports() []string {
-	dir := a.cfg.Report.OutputDir
-	if dir == "" {
-		dir = filepath.Join(a.cfg.ExeDir, "scanner")
-	}
+	dir := config.OutputDir(a.cfg.ExeDir, a.cfg.Report.OutputDir)
 	entries, err := filepath.Glob(filepath.Join(dir, "scan_report_*"))
 	if err != nil {
 		return nil

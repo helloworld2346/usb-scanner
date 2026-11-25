@@ -4,6 +4,8 @@ import (
 	"embed"
 	"os"
 	"path/filepath"
+
+	"usb-secret-scanner/internal/platform/config"
 	"usb-secret-scanner/internal/platform/logger"
 
 	"github.com/wailsapp/wails/v2"
@@ -16,7 +18,8 @@ var assets embed.FS
 
 func main() {
 	exe, _ := os.Executable()
-	logFile, err := logger.Init(filepath.Dir(exe))
+	exeDir := filepath.Dir(exe)
+	logFile, err := logger.Init(config.OutputDir(exeDir, ""))
 	if err == nil {
 		defer logFile.Close()
 	}

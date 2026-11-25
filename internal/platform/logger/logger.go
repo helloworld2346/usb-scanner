@@ -6,11 +6,10 @@ import (
 	"path/filepath"  
 )  
   
-// Init cài slog JSON handler ghi vào exeDir/scanner/scan.log.  
+// Init cài slog JSON handler ghi vào dir/scan.log.
 // Spec §7: chỉ log path + error code, không log nội dung file.  
 // Trả file để caller đóng khi thoát (hoặc để mở suốt vòng đời app).  
-func Init(exeDir string) (*os.File, error) {  
-	dir := filepath.Join(exeDir, "scanner")  
+func Init(dir string) (*os.File, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {  
 		return nil, err  
 	}  

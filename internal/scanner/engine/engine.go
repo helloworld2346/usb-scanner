@@ -207,12 +207,13 @@ func (e *Engine) DeepWorker(ctx context.Context, jobs <-chan fsutil.FileInfo, wo
 }  
   
 func (e *Engine) deepScan(ctx context.Context, fi fsutil.FileInfo) {  
+	outDir := config.OutputDir(e.cfg.ExeDir, e.cfg.Report.OutputDir)
 	opt := deep.Options{  
 		TimeoutSec:  e.cfg.Deep.TimeoutSec,  
 		MaxPages:    e.cfg.Deep.MaxPages,  
 		MaxRenderMP: e.cfg.Deep.MaxRenderMP,  
 		ScanScope:   e.cfg.Scan.ScanScope,  
-		TempDir:     filepath.Join(e.cfg.ExeDir, "scanner", "tmp"),  
+		TempDir:     filepath.Join(outDir, "tmp"),
 	}  
 	var texts []deep.OCRText  
 	var err error  
