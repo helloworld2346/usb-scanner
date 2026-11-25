@@ -38,34 +38,53 @@
   async function cancel() { await CancelScan(); scanning = false }  
 </script>  
   
-<div class="grid">  
-  <div class="card">  
-    <h3>Phạm vi quét</h3>  
-    <p class="lbl">Ổ đĩa</p>  
-    {#each drives as d}  
-      <label><input type="checkbox" checked={selected.includes(d)} onchange={() => toggleDrive(d)} /> {d}</label>  
-    {:else}  
-      <p class="muted">Không phát hiện ổ đĩa</p>  
-    {/each}  
-    <p class="lbl">Thư mục</p>  
-    <button class="pick" onclick={pickDir}>+ Chọn thư mục…</button>  
-    <ul class="sel">  
-      {#each selected as s}  
-        <li><span class="mono">{s}</span><button class="rm" onclick={() => remove(s)}>×</button></li>  
+<div class="stats">  
+  <div class="stat">  
+    <div class="stat-num">{progress.scanned}<span class="dim">/{progress.total}</span></div>  
+    <div class="stat-lbl">Đã quét</div>  
+  </div>  
+  <div class="stat">  
+    <div class="stat-num">{progress.deep_queue}</div>  
+    <div class="stat-lbl">Deep queue</div>  
+  </div>  
+  <div class="stat">  
+    <div class="stat-num accent">{progress.findings}</div>  
+    <div class="stat-lbl">Findings</div>  
+  </div>  
+  <div class="stat">  
+    <div class="stat-num"><span class="pill" class:ok={deepOk}>{deepOk ? 'OCR ✓' : 'OCR ✗'}</span></div>  
+    <div class="stat-lbl">Deep scan</div>  
+  </div>  
+</div>  
+  
+<div class="bar"><div class="fill" class:run={scanning} style="width:{pct}%"></div></div>  
+  
+<div class="card">  
+  <h3>Phạm vi quét</h3>  
+  <div class="scope">  
+    <div>  
+      <p class="lbl">Ổ đĩa</p>  
+      {#each drives as d}  
+        <label><input type="checkbox" checked={selected.includes(d)} onchange={() => toggleDrive(d)} /> {d}</label>  
+      {:else}  
+        <p class="muted">Không phát hiện ổ đĩa</p>  
       {/each}  
-    </ul>  
+    </div>  
+    <div>  
+      <p class="lbl">Thư mục</p>  
+      <button class="pick" onclick={pickDir}>+ Chọn thư mục…</button>  
+    </div>  
   </div>  
   
-  <div class="card">  
-    <h3>Trạng thái</h3>  
-    <div class="stat"><span>Deep scan (OCR)</span>  
-      <span class="pill" class:ok={deepOk}>{deepOk ? 'Sẵn sàng' : 'Không có tools'}</span>  
+  {#if selected.length}  
+    <div class="chips">  
+      {#each selected as s}  
+        <span class="chip"><span class="mono">{s}</span><button onclick={() => remove(s)}>×</button></span>  
+      {/each}  
     </div>  
-    <div class="stat"><span>Tiến độ</span><b>{progress.scanned}/{progress.total}</b></div>  
-    <div class="stat"><span>Deep queue</span><b>{progress.deep_queue}</b></div>  
-    <div class="stat"><span>Findings</span><b>{progress.findings}</b></div>  
-    <div class="bar"><div class="fill" style="width:{pct}%"></div></div>  
-    <div class="pct">{pct}%</div>  
+  {/if}  
+  
+  <div class="actions">  
     {#if !scanning}  
       <button class="primary" disabled={!selected.length} onclick={start}>Bắt đầu quét</button>  
     {:else}  
@@ -75,24 +94,34 @@
 </div>  
   
 <style>  
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }  
-  .card { background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 18px 20px; }  
-  h3 { margin: 0 0 12px; font-size: 15px; }  
-  .lbl { font-size: 12px; color: #667; text-transform: uppercase; letter-spacing: 0.5px; margin: 14px 0 6px; }  
-  label { display: block; margin: 5px 0; font-size: 14px; }  
-  .muted { color: #98a2b3; font-size: 13px; }  
-  .pick { padding: 7px 14px; border: 1px dashed #2f6fed; color: #2f6fed; background: #f5f8ff; border-radius: 6px; cursor: pointer; }  
-  .sel { margin: 10px 0 0; padding: 0; list-style: none; }  
-  .sel li { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; background: #f4f6fa; border-radius: 6px; margin-bottom: 4px; }  
-  .mono { font-family: monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }  
-  .rm { border: 0; background: none; color: #c0392b; font-size: 16px; cursor: pointer; }  
-  .stat { display: flex; justify-content: space-between; padding: 7px 0; font-size: 14px; border-bottom: 1px solid #f0f2f5; }  
-  .pill { font-size: 12px; padding: 2px 10px; border-radius: 10px; background: #fdecea; color: #c0392b; }  
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }  
+  .stat { background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 16px 18px; }  
+  .stat-num { font-size: 26px; font-weight: 700; }  
+  .stat-num.accent { color: #c0392b; }  
+  .dim { font-size: 15px; color: #98a2b3; font-weight: 500; }  
+  .stat-lbl { font-size: 12px; color: #667; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }  
+  .pill { font-size: 13px; padding: 3px 12px; border-radius: 10px; background: #fdecea; color: #c0392b; }  
   .pill.ok { background: #e8f8ef; color: #27ae60; }  
-  .bar { height: 10px; background: #eef1f6; border-radius: 5px; margin-top: 16px; overflow: hidden; }  
+  
+  .bar { height: 8px; background: #e4e7ec; border-radius: 4px; overflow: hidden; margin-bottom: 20px; }  
   .fill { height: 100%; background: #2f6fed; transition: width 0.3s; }  
-  .pct { text-align: right; font-size: 12px; color: #667; margin: 4px 0 14px; }  
-  .primary { width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #2f6fed; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }  
-  .primary:disabled { background: #b9c6e4; cursor: not-allowed; }  
-  .danger { width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #c0392b; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }  
+  .fill.run { background: linear-gradient(90deg, #2f6fed, #6ea8ff); }  
+  
+  .card { background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 20px 22px; }  
+  h3 { margin: 0 0 14px; font-size: 15px; }  
+  .scope { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }  
+  .lbl { font-size: 12px; color: #667; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 8px; }  
+  label { display: block; margin: 5px 0; }  
+  .muted { color: #98a2b3; font-size: 13px; }  
+  .pick { padding: 8px 16px; border: 1px dashed #2f6fed; color: #2f6fed; background: #f5f8ff; border-radius: 6px; cursor: pointer; }  
+  
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }  
+  .chip { display: inline-flex; align-items: center; gap: 6px; background: #eef2f8; border-radius: 6px; padding: 4px 8px; }  
+  .chip button { border: 0; background: none; color: #c0392b; font-size: 15px; cursor: pointer; padding: 0; }  
+  .mono { font-family: monospace; font-size: 12px; }  
+  
+  .actions { margin-top: 20px; display: flex; justify-content: flex-end; }  
+  .primary { padding: 11px 32px; border: 0; border-radius: 8px; background: #c0392b; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }  
+  .primary:disabled { background: #d5a49e; cursor: not-allowed; }  
+  .danger { padding: 11px 32px; border: 0; border-radius: 8px; background: #7f8c8d; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }  
 </style>  

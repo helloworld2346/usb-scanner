@@ -1,6 +1,7 @@
 package fsutil  
   
 import (  
+	"errors"
 	"io/fs"  
 	"os"  
 	"path/filepath"  
@@ -25,8 +26,8 @@ type WalkOptions struct {
 }  
   
 // Walk duyệt roots 1 lần, junction-safe qua EvalSymlinks, trả []FileInfo.  
-// File locked/lỗi đọc -> gọi onErr(path, err) rồi skip, không dừng walk.  
-func Walk(roots []string, opt WalkOptions, onErr func(path string, err error)) ([]FileInfo, error) {  
+// File locked/lỗi đọc -> gọi onErr(path, code) rồi skip, không dừng walk.
+func Walk(roots []string, opt WalkOptions, onErr func(path, code string)) ([]FileInfo, error) {
 	extSet := map[string]bool{}  
 	for _, e := range opt.Extensions {  
 		extSet[strings.ToLower(strings.TrimPrefix(e, "."))] = true  
@@ -55,9 +56,12 @@ func Walk(roots []string, opt WalkOptions, onErr func(path string, err error)) (
 		return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {  
 			if err != nil {  
 				if onErr != nil {  
-					onErr(path, err)  
+					onErr(path, "ACCESS_DENIED")
 				}  
-				return nil // skip, không dừng  
+				if d != nil && d.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
 			}  
 			abs, _ := filepath.Abs(path)  
 			if skipSet[abs] {  
@@ -76,10 +80,15 @@ func Walk(roots []string, opt WalkOptions, onErr func(path string, err error)) (
 				}  
 				return nil  
 			}  
-			if d.IsDir() {  
-				if d.Type()&fs.ModeSymlink != 0 {  
-					return walkDir(path) // theo symlink dir, visited chống loop  
-				}  
+			if d.Type()&fs.ModeSymlink != 0 {
+				if info, err := os.Stat(path); err == nil && info.IsDir() {
+					if target, err := filepath.EvalSymlinks(path); err == nil {
+						return walkDir(target)
+					}
+				}
+				return nil
+			}
+			if d.IsDir() {
 				return nil  
 			}  
 			if !opt.IncludeTemp && isTempFile(name) {  
@@ -92,7 +101,7 @@ func Walk(roots []string, opt WalkOptions, onErr func(path string, err error)) (
 			info, err := d.Info()  
 			if err != nil {  
 				if onErr != nil {  
-					onErr(path, err)  
+					onErr(path, walkErrorCode(err))
 				}  
 				return nil  
 			}  
@@ -112,12 +121,22 @@ func Walk(roots []string, opt WalkOptions, onErr func(path string, err error)) (
   
 	for _, r := range roots {  
 		if err := walkDir(r); err != nil && onErr != nil {  
-			onErr(r, err)  
+			onErr(r, walkErrorCode(err))
 		}  
 	}  
 	return out, nil  
 }  
   
+func walkErrorCode(err error) string {
+	if errors.Is(err, fs.ErrPermission) {
+		return "ACCESS_DENIED"
+	}
+	if IsLocked(err) {
+		return "FILE_LOCKED"
+	}
+	return "EXTRACT_FAILED"
+}
+
 func isTempFile(name string) bool {  
 	return strings.HasPrefix(name, "~$") ||  
 		strings.HasSuffix(name, ".tmp") ||  

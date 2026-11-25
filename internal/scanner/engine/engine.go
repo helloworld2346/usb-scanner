@@ -84,11 +84,7 @@ func (e *Engine) Collect(roots []string, seen map[string]int64) ([]fsutil.FileIn
 		MaxFileSize:   e.cfg.Scan.MaxFileSizeMB << 20,  
 		Seen:          seen,  
 	}  
-	files, err := fsutil.Walk(roots, opt, func(path string, err error) {  
-		code := "EXTRACT_FAILED"  
-		if fsutil.IsLocked(err) {  
-			code = "FILE_LOCKED"  
-		}  
+	files, err := fsutil.Walk(roots, opt, func(path, code string) {
 		e.addErr(path, code)  
 	})  
 	e.total = len(files)  

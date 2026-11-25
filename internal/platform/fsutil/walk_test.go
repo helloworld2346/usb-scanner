@@ -42,6 +42,32 @@ func TestWalkAlwaysSkipsOfficeLockFiles(t *testing.T) {
 	}
 }
 
+func TestWalkFollowsDirectorySymlink(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "root")
+	target := filepath.Join(dir, "target")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(target, "linked.docx"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, "alias")); err != nil {
+		t.Skipf("cannot create symlink: %v", err)
+	}
+
+	files, err := Walk([]string{root}, WalkOptions{Extensions: []string{"docx"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || filepath.Base(files[0].Path) != "linked.docx" {
+		t.Fatalf("got %+v", files)
+	}
+}
+
 func TestWalkCheckpoint(t *testing.T) {  
 	dir := t.TempDir()  
 	p := filepath.Join(dir, "a.docx")  
@@ -55,3 +81,17 @@ func TestWalkCheckpoint(t *testing.T) {
 		t.Fatal("checkpoint không skip file cũ")  
 	}  
 }  
+
+func TestWalkReportsAccessDeniedForWalkErrors(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	var gotPath, gotCode string
+	files, err := Walk([]string{missing}, WalkOptions{}, func(path, code string) {
+		gotPath, gotCode = path, code
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 0 || gotPath != missing || gotCode != "ACCESS_DENIED" {
+		t.Fatalf("got files=%+v path=%q code=%q", files, gotPath, gotCode)
+	}
+}

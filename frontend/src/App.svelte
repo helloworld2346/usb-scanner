@@ -5,76 +5,60 @@
   import History from './tabs/History.svelte'  
   import logo from './assets/logo.png'  
   
-  let tab = 'scan'  
+  let tab = $state('scan')  
   const tabs = [  
-    { id: 'scan', label: 'Quét', icon: '⌕' },  
-    { id: 'results', label: 'Kết quả', icon: '☰' },  
-    { id: 'rules', label: 'Rules', icon: '⚙' },  
-    { id: 'history', label: 'Lịch sử', icon: '◷' },  
+    { id: 'scan', label: 'Quét' },  
+    { id: 'results', label: 'Kết quả' },  
+    { id: 'rules', label: 'Rules' },  
+    { id: 'history', label: 'Lịch sử' },  
   ]  
 </script>  
   
-<div class="layout">  
-  <aside>  
+<div class="shell">  
+  <header>  
     <div class="brand">  
-      <img src={logo} alt="logo" />  
+      <img src={logo} alt="" />  
       <div>  
-        <div class="brand-name">SECRET SCANNER</div>  
-        <div class="brand-sub">USB Audit Tool · TT115</div>  
+        <div class="name">SECRET SCANNER</div>  
+        <div class="sub">Kiểm tra dấu hiệu mật · TT 115/2026/TT-BQP</div>  
       </div>  
     </div>  
     <nav>  
       {#each tabs as t}  
-        <button class:active={tab === t.id} on:click={() => (tab = t.id)}>  
-          <span class="icon">{t.icon}</span>{t.label}  
-        </button>  
+        <button class:active={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>  
       {/each}  
     </nav>  
-    <div class="aside-foot">v0.1 · BQP</div>  
-  </aside>  
+    <div class="ver">v0.1</div>  
+  </header>  
   
-  <div class="content">  
-    <header class="banner">  
-      <div class="banner-title">Kiểm tra dấu hiệu mật trên tài liệu</div>  
-      <div class="banner-sub">Phát hiện MẬT · TỐI MẬT · TUYỆT MẬT theo Thông tư 115/2026/TT-BQP</div>  
-    </header>  
-    <main>  
-      {#if tab === 'scan'}<Scan ondone={() => (tab = 'results')} />{/if}  
-      {#if tab === 'results'}<Results />{/if}  
-      {#if tab === 'rules'}<Rules />{/if}  
-      {#if tab === 'history'}<History />{/if}  
-    </main>  
-  </div>  
+  <main>  
+    {#if tab === 'scan'}<Scan ondone={() => (tab = 'results')} />{/if}  
+    {#if tab === 'results'}<Results />{/if}  
+    {#if tab === 'rules'}<Rules />{/if}  
+    {#if tab === 'history'}<History />{/if}  
+  </main>  
 </div>  
   
 <style>  
-  .layout { display: flex; min-height: 100vh; }  
-  aside {  
-    width: 220px; background: #1a2332; color: #cfd8e3;  
-    display: flex; flex-direction: column; flex-shrink: 0;  
+  .shell { min-height: 100vh; display: flex; flex-direction: column; }  
+  header {  
+    display: flex; align-items: center; gap: 32px;  
+    background: linear-gradient(90deg, #141c28 0%, #1d2a3d 70%, #233550 100%);  
+    color: #fff; padding: 0 24px; height: 64px;  
+    border-bottom: 3px solid #c0392b;  
   }  
-  .brand { display: flex; gap: 10px; align-items: center; padding: 18px 16px; border-bottom: 1px solid #2a3648; }  
-  .brand img { width: 40px; height: 40px; border-radius: 8px; }  
-  .brand-name { font-weight: 700; font-size: 13px; color: #fff; letter-spacing: 0.5px; }  
-  .brand-sub { font-size: 11px; color: #7d8ba0; margin-top: 2px; }  
-  nav { flex: 1; padding: 12px 8px; }  
+  .brand { display: flex; align-items: center; gap: 12px; }  
+  .brand img { width: 38px; height: 38px; border-radius: 8px; }  
+  .name { font-weight: 800; font-size: 15px; letter-spacing: 1.5px; }  
+  .sub { font-size: 11px; color: #8fa3bd; margin-top: 1px; }  
+  nav { display: flex; gap: 4px; flex: 1; }  
   nav button {  
-    display: flex; align-items: center; gap: 10px; width: 100%;  
-    padding: 10px 12px; margin-bottom: 4px; border: 0; border-radius: 8px;  
-    background: transparent; color: #cfd8e3; font-size: 14px;  
-    cursor: pointer; text-align: left;  
+    padding: 8px 18px; border: 0; border-radius: 6px;  
+    background: transparent; color: #b8c4d6; font-size: 14px; font-weight: 500;  
+    cursor: pointer;  
   }  
-  nav button:hover { background: #24304a; }  
-  nav button.active { background: #2f6fed; color: #fff; }  
-  .icon { width: 18px; text-align: center; }  
-  .aside-foot { padding: 14px 16px; font-size: 11px; color: #5a6a82; border-top: 1px solid #2a3648; }  
-  
-  .content { flex: 1; display: flex; flex-direction: column; min-width: 0; }  
-  .banner {  
-    background: linear-gradient(120deg, #2f6fed 0%, #1a4fc4 60%, #123a96 100%);  
-    color: #fff; padding: 22px 28px;  
-  }  
-  .banner-title { font-size: 20px; font-weight: 700; }  
-  .banner-sub { font-size: 13px; opacity: 0.85; margin-top: 4px; }  
-  main { flex: 1; padding: 24px 28px; overflow: auto; background: #f4f6fa; }  
+  nav button:hover { color: #fff; background: #ffffff14; }  
+  nav button.active { background: #c0392b; color: #fff; }  
+  .ver { font-size: 11px; color: #5a6a82; }  
+  main { flex: 1; padding: 28px 32px; max-width: 1200px; width: 100%; margin: 0 auto; }  
 </style>  

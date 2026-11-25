@@ -2,12 +2,12 @@
   import { onMount } from 'svelte'  
   import { GetResults } from '../../wailsjs/go/main/App'  
   
-  let findings = []  
-  let errors = []  
-  let verdict = ''  
-  let filter = ''  
-  let sortKey = 'score'  
-  let sortDesc = true  
+  let findings = $state([])  
+  let errors = $state([])  
+  let verdict = $state('')  
+  let filter = $state('')  
+  let sortKey = $state('score')  
+  let sortDesc = $state(true)  
   
   async function load() {  
     const r = await GetResults()  
@@ -22,13 +22,15 @@
     else { sortKey = k; sortDesc = true }  
   }  
   
-  $: filtered = findings  
-    .filter(f => !filter || f.path.toLowerCase().includes(filter.toLowerCase()) || f.case.includes(filter.toUpperCase()))  
-    .sort((a, b) => {  
-      const va = a[sortKey] ?? '', vb = b[sortKey] ?? ''  
-      const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb))  
-      return sortDesc ? -c : c  
-    })  
+  let filtered = $derived(  
+    findings  
+      .filter(f => !filter || f.path.toLowerCase().includes(filter.toLowerCase()) || f.case.includes(filter.toUpperCase()))  
+      .toSorted((a, b) => {  
+        const va = a[sortKey] ?? '', vb = b[sortKey] ?? ''  
+        const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb))  
+        return sortDesc ? -c : c  
+      })  
+  )  
   
   const caseColor = { TUYET_MAT: '#c0392b', TOI_MAT: '#e67e22', MAT: '#b7950b', NGHI_NGO: '#7f8c8d' }  
   const caseLabel = { TUYET_MAT: 'TUYỆT MẬT', TOI_MAT: 'TỐI MẬT', MAT: 'MẬT', NGHI_NGO: 'NGHI NGỜ' }  
@@ -44,17 +46,17 @@
   {/if}  
   <span class="spacer"></span>  
   <input placeholder="Lọc theo path / case..." bind:value={filter} />  
-  <button on:click={load}>Tải lại</button>  
+  <button onclick={load}>Tải lại</button>  
 </div>  
   
 <div class="card">  
   <table>  
     <thead>  
       <tr>  
-        <th on:click={() => toggleSort('path')}>Path {sortKey === 'path' ? (sortDesc ? '↓' : '↑') : ''}</th>  
-        <th on:click={() => toggleSort('case')}>Độ mật {sortKey === 'case' ? (sortDesc ? '↓' : '↑') : ''}</th>  
-        <th on:click={() => toggleSort('marker_type')}>Loại {sortKey === 'marker_type' ? (sortDesc ? '↓' : '↑') : ''}</th>  
-        <th on:click={() => toggleSort('score')}>Score {sortKey === 'score' ? (sortDesc ? '↓' : '↑') : ''}</th>  
+        <th onclick={() => toggleSort('path')}>Path {sortKey === 'path' ? (sortDesc ? '↓' : '↑') : ''}</th>  
+        <th onclick={() => toggleSort('case')}>Độ mật {sortKey === 'case' ? (sortDesc ? '↓' : '↑') : ''}</th>  
+        <th onclick={() => toggleSort('marker_type')}>Loại {sortKey === 'marker_type' ? (sortDesc ? '↓' : '↑') : ''}</th>  
+        <th onclick={() => toggleSort('score')}>Score {sortKey === 'score' ? (sortDesc ? '↓' : '↑') : ''}</th>  
         <th>Rules</th>  
         <th>SHA-256</th>  
       </tr>  
