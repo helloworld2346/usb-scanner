@@ -102,12 +102,13 @@ func (a *App) StartScan(roots []string) error {
 
 		// lưu checkpoint mới
 		cp := &history.Checkpoint{ConfigHash: hash, Files: map[string]int64{}}
+		for p, mt := range seen { // giữ lại file không đổi từ checkpoint cũ
+			cp.Files[p] = mt
+		}
 		for _, fi := range files {
 			cp.Files[fi.Path] = fi.ModTime
 		}
-		if err := cp.Save(cpPath); err != nil {
-			runtime.EventsEmit(a.ctx, "scan:error", "checkpoint: "+err.Error())
-		}
+		cp.Save(cpPath)
 
 		runtime.EventsEmit(a.ctx, "scan:done", map[string]any{
 			"report": reportPath,
