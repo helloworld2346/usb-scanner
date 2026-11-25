@@ -2,13 +2,18 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"usb-secret-scanner/internal/history"
 	"usb-secret-scanner/internal/platform/config"
 	"usb-secret-scanner/internal/platform/drive"
+	"usb-secret-scanner/internal/report"
 	"usb-secret-scanner/internal/scanner/deep"
 	"usb-secret-scanner/internal/scanner/engine"
 	"usb-secret-scanner/internal/scanner/rules"
@@ -43,6 +48,18 @@ func (a *App) ListDrives() []string { return drive.List() }
 // DeepAvailable badge trên tab Scan.
 func (a *App) DeepAvailable() bool { return deep.Available() }
 
+// configHashParts các field ảnh hưởng kết quả — đổi -> checkpoint invalidate.
+func (a *App) configHashParts() []string {
+	return []string{
+		a.cfg.Scan.Mode,
+		a.cfg.Scan.ScanScope,
+		a.cfg.Rules.Case,
+		a.cfg.Rules.Dir,
+		strings.Join(a.cfg.Scan.Extensions, ","),
+		fmt.Sprint(a.cfg.MinScore()),
+	}
+}
+
 // StartScan bắt đầu quét roots; progress qua event "scan:progress".
 func (a *App) StartScan(roots []string) error {
 	a.mu.Lock()
@@ -61,13 +78,41 @@ func (a *App) StartScan(roots []string) error {
 
 	go func() {
 		defer func() { a.mu.Lock(); a.cancel = nil; a.mu.Unlock() }()
-		files, _ := eng.Collect(roots, nil)
+
+		// checkpoint: resume chỉ quét file mới/đổi (spec §7)
+		outDir := a.cfg.Report.OutputDir
+		if outDir == "" {
+			outDir = filepath.Join(a.cfg.ExeDir, "scanner")
+		}
+		cpPath := filepath.Join(outDir, "checkpoint.json")
+		hash := history.ConfigHash(a.configHashParts()...)
+		seen := history.Load(cpPath).ValidFor(hash)
+
+		files, _ := eng.Collect(roots, seen)
 		go a.emitProgress() // emit sau khi total đã set
 		deepJobs := eng.Run(ctx, files)
 		eng.DeepWorker(ctx, deepJobs, 2)
-		runtime.EventsEmit(a.ctx, "scan:done")
+
+		// ghi report kể cả khi cancel giữa chừng (partial report)
+		findings, _ := eng.Results()
+		reportPath, rerr := report.Write(outDir, a.cfg.Report.Format, a.cfg.Scan.Mode, findings)
+		if rerr != nil {
+			runtime.EventsEmit(a.ctx, "scan:error", "report: "+rerr.Error())
+		}
+
+		// lưu checkpoint mới
+		cp := &history.Checkpoint{ConfigHash: hash, Files: map[string]int64{}}
+		for _, fi := range files {
+			cp.Files[fi.Path] = fi.ModTime
+		}
+		if err := cp.Save(cpPath); err != nil {
+			runtime.EventsEmit(a.ctx, "scan:error", "checkpoint: "+err.Error())
+		}
+
+		runtime.EventsEmit(a.ctx, "scan:done", map[string]any{
+			"report": reportPath,
+		})
 	}()
-	go a.emitProgress()
 	return nil
 }
 
@@ -88,7 +133,7 @@ func (a *App) emitProgress() {
 	}
 }
 
-// CancelScan hủy scan — vẫn giữ partial results.
+// CancelScan hủy scan — vẫn giữ partial results + partial report.
 func (a *App) CancelScan() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -106,9 +151,28 @@ func (a *App) GetResults() map[string]any {
 		return map[string]any{"findings": []any{}, "errors": []any{}}
 	}
 	f, errs := eng.Results()
+	if f == nil {
+		f = []engine.Finding{}
+	}
+	if errs == nil {
+		errs = []engine.ScanError{}
+	}
 	return map[string]any{
 		"findings": f,
 		"errors":   errs,
 		"verdict":  engine.Verdict(f),
 	}
+}
+
+// ListReports liệt kê scan_report_* trong scanner/ cho tab Lịch sử.
+func (a *App) ListReports() []string {
+	dir := a.cfg.Report.OutputDir
+	if dir == "" {
+		dir = filepath.Join(a.cfg.ExeDir, "scanner")
+	}
+	entries, err := filepath.Glob(filepath.Join(dir, "scan_report_*"))
+	if err != nil {
+		return nil
+	}
+	return entries
 }

@@ -12,4 +12,6 @@ export function GetResults():Promise<Record<string, any>>;
 
 export function ListDrives():Promise<Array<string>>;
 
+export function ListReports():Promise<Array<string>>;
+
 export function StartScan(arg1:Array<string>):Promise<void>;

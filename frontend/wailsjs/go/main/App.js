@@ -22,6 +22,10 @@ export function ListDrives() {
   return window['go']['main']['App']['ListDrives']();
 }
 
+export function ListReports() {
+  return window['go']['main']['App']['ListReports']();
+}
+
 export function StartScan(arg1) {
   return window['go']['main']['App']['StartScan'](arg1);
 }
