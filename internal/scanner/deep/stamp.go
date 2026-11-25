@@ -60,9 +60,40 @@ func isStampPixel(c color.Color) bool {
 	return maxc < 60  
 }  
   
+// mergeRects gom các cell chạm/cạnh nhau thành region lớn.  
 func mergeRects(regs []image.Rectangle) []image.Rectangle {  
-	// TODO: gom cell liền kề thành region lớn; tạm trả nguyên list  
+	merged := true  
+	for merged && len(regs) > 1 {  
+		merged = false  
+		out := regs[:0]  
+		used := make([]bool, len(regs))  
+		for i := 0; i < len(regs); i++ {  
+			if used[i] {  
+				continue  
+			}  
+			r := regs[i]  
+			for j := i + 1; j < len(regs); j++ {  
+				if used[j] {  
+					continue  
+				}  
+				if touch(r, regs[j]) {  
+					r = r.Union(regs[j])  
+					used[j] = true  
+					merged = true  
+				}  
+			}  
+			used[i] = true  
+			out = append(out, r)  
+		}  
+		regs = out  
+	}  
 	return regs  
+}  
+  
+// touch: 2 rect giao nhau hoặc cạnh nhau (mở rộng 8px chống tách cell).  
+func touch(a, b image.Rectangle) bool {  
+	a = a.Inset(-8)  
+	return a.Overlaps(b)  
 }  
   
 func saveCrop(img image.Image, y0, y1 int, path string) error {  

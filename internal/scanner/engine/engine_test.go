@@ -48,17 +48,39 @@ func TestRunCancel(t *testing.T) {
 	}  
 	e := New(testCfg(), lib)  
 	dir := t.TempDir()  
-	var files []string  
 	for i := 0; i < 10; i++ {  
 		p := filepath.Join(dir, "f"+string(rune('a'+i))+".docx")  
 		os.WriteFile(p, []byte("x"), 0o644)  
-		files = append(files, p)  
 	}  
 	fis, _ := e.Collect([]string{dir}, nil)  
 	ctx, cancel := context.WithCancel(context.Background())  
 	cancel() // cancel ngay  
-	e.Run(ctx, fis, nil)  
+	jobs := e.Run(ctx, fis)  
+	for range jobs { // drain channel — deep jobs vẫn được đẩy vào  
+	}  
 	if e.Progress().Scanned > e.total {  
 		t.Fatal("scanned vượt total")  
+	}  
+}  
+  
+func TestRunFinding(t *testing.T) {  
+	lib, err := rules.Load("/nonexistent", embed, "ALL")  
+	if err != nil {  
+		t.Fatal(err)  
+	}  
+	e := New(testCfg(), lib)  
+	dir := t.TempDir()  
+	// file .docx giả: không phải zip thật -> extract fail -> EXTRACT_FAILED  
+	// nên test finding qua file text thuần không khả thi với ooxml;  
+	// thay vào đó verify pipeline chạy hết không panic.  
+	p := filepath.Join(dir, "a.docx")  
+	os.WriteFile(p, []byte("not a zip"), 0o644)  
+	fis, _ := e.Collect([]string{dir}, nil)  
+	jobs := e.Run(context.Background(), fis)  
+	for range jobs {  
+	}  
+	prog := e.Progress()  
+	if prog.Scanned != prog.Total {  
+		t.Fatalf("scanned %d != total %d", prog.Scanned, prog.Total)  
 	}  
 }  

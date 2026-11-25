@@ -129,24 +129,6 @@ func renderPages(pdfPath string, opt Options) []int {
 	}  
 }  
   
-// pdfNumPages lấy tổng số trang qua pdfinfo (poppler); fail -> 0.  
-func pdfNumPages(pdfPath string) int {  
-	cmd := exec.Command(binPath("pdfinfo"), pdfPath)  
-	out, err := cmd.Output()  
-	if err != nil {  
-		return 0  
-	}  
-	for _, line := range strings.Split(string(out), "\n") {  
-		if strings.HasPrefix(line, "Pages:") {  
-			var n int  
-			if _, err := fmt.Sscanf(strings.TrimSpace(line[6:]), "%d", &n); err == nil {  
-				return n  
-			}  
-		}  
-	}  
-	return 0  
-}  
-  
 // renderPage gọi pdftoppm render 1 trang -> PNG, DPI 150 grayscale.  
 // pdftoppm zero-pad số trang theo tổng trang -> glob thay vì ghép tên cứng.  
 func renderPage(ctx context.Context, pdfPath string, page int, tmp string) (string, error) {  

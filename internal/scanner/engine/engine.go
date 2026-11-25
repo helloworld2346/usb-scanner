@@ -6,14 +6,17 @@ import (
 	"encoding/hex"  
 	"io"  
 	"os"  
+	"path/filepath"  
+	"strings"  
 	"sync"  
 	"sync/atomic"  
   
 	"usb-secret-scanner/internal/platform/config"  
 	"usb-secret-scanner/internal/platform/fsutil"  
 	"usb-secret-scanner/internal/scanner/cases"  
-	"usb-secret-scanner/internal/scanner/extract/ooxml"  
+	"usb-secret-scanner/internal/scanner/deep"  
 	"usb-secret-scanner/internal/scanner/extract/ole2"  
+	"usb-secret-scanner/internal/scanner/extract/ooxml"  
 	"usb-secret-scanner/internal/scanner/extract/pdf"  
 	"usb-secret-scanner/internal/scanner/rules"  
 )  
@@ -36,10 +39,10 @@ type ScanError struct {
   
 // Progress trạng thái scan đẩy lên UI.  
 type Progress struct {  
-	Total     int `json:"total"`  
-	Scanned   int `json:"scanned"`   // chỉ đếm phase 1  
-	DeepQueue int `json:"deep_queue"`  
-	Findings  int `json:"findings"`  
+	Total     int  `json:"total"`  
+	Scanned   int  `json:"scanned"` // chỉ đếm phase 1  
+	DeepQueue int  `json:"deep_queue"`  
+	Findings  int  `json:"findings"`  
 	Done      bool `json:"done"`  
 }  
   
@@ -48,6 +51,7 @@ type Engine struct {
 	lib      *rules.Library  
 	minScore int  
   
+	sem      chan struct{} // worker pool phase 1  
 	findings []Finding  
 	errs     []ScanError  
 	mu       sync.Mutex  
@@ -57,7 +61,16 @@ type Engine struct {
 }  
   
 func New(cfg *config.Config, lib *rules.Library) *Engine {  
-	return &Engine{cfg: cfg, lib: lib, minScore: cfg.MinScore()}  
+	workers := cfg.Scan.Workers  
+	if workers <= 0 {  
+		workers = 8  
+	}  
+	return &Engine{  
+		cfg:      cfg,  
+		lib:      lib,  
+		minScore: cfg.MinScore(),  
+		sem:      make(chan struct{}, workers),  
+	}  
 }  
   
 // Collect phase walk: trả danh sách file + total cho progress.  
@@ -81,38 +94,35 @@ func (e *Engine) Collect(roots []string, seen map[string]int64) ([]fsutil.FileIn
 	return files, err  
 }  
   
-// Run worker pool phase 1. Cancel -> vẫn giữ partial findings.  
-func (e *Engine) Run(ctx context.Context, files []fsutil.FileInfo, deepFn func(fsutil.FileInfo)) {  
-	workers := e.cfg.Scan.Workers  
-	if workers < 1 {  
-		workers = 4  
-	}  
-	jobs := make(chan fsutil.FileInfo)  
-	var wg sync.WaitGroup  
-	for i := 0; i < workers; i++ {  
-		wg.Add(1)  
-		go func() {  
-			defer wg.Done()  
-			for fi := range jobs {  
-				e.scanOne(ctx, fi, deepFn)  
-				e.scanned.Add(1)  
+// Run chạy phase 1 worker pool. Trả channel deep jobs — caller đọc hết  
+// channel này bằng DeepWorker (channel đóng khi phase 1 xong).  
+func (e *Engine) Run(ctx context.Context, files []fsutil.FileInfo) <-chan fsutil.FileInfo {  
+	deepJobs := make(chan fsutil.FileInfo, 64)  
+	go func() {  
+		defer close(deepJobs)  
+		var wg sync.WaitGroup  
+		for _, fi := range files {  
+			select {  
+			case <-ctx.Done():  
+				wg.Wait()  
+				return  
+			case e.sem <- struct{}{}:  
 			}  
-		}()  
-	}  
-loop:  
-	for _, fi := range files {  
-		select {  
-		case <-ctx.Done():  
-			break loop  
-		case jobs <- fi:  
+			wg.Add(1)  
+			go func(f fsutil.FileInfo) {  
+				defer wg.Done()  
+				defer func() { <-e.sem }()  
+				e.scanOne(ctx, f, deepJobs)  
+			}(fi)  
 		}  
-	}  
-	close(jobs)  
-	wg.Wait()  
+		wg.Wait()  
+	}()  
+	return deepJobs  
 }  
   
-func (e *Engine) scanOne(ctx context.Context, fi fsutil.FileInfo, deepFn func(fsutil.FileInfo)) {  
+func (e *Engine) scanOne(ctx context.Context, fi fsutil.FileInfo, jobs chan<- fsutil.FileInfo) {  
 	defer func() {  
+		e.scanned.Add(1)  
 		if r := recover(); r != nil {  
 			e.addErr(fi.Path, "EXTRACT_FAILED")  
 		}  
@@ -139,11 +149,13 @@ func (e *Engine) scanOne(ctx context.Context, fi fsutil.FileInfo, deepFn func(fs
 		e.addErr(fi.Path, code)  
 		return  
 	}  
-	if len(text) < e.cfg.Deep.MinTextLen {  
+	if len(strings.TrimSpace(text)) < e.cfg.Deep.MinTextLen {  
 		// BẮT BUỘC deep queue — không opt-in  
 		e.deepQ.Add(1)  
-		if deepFn != nil {  
-			deepFn(fi)  
+		select {  
+		case jobs <- fi:  
+		case <-ctx.Done():  
+			e.deepQ.Add(-1)  
 		}  
 		return  
 	}  
@@ -156,7 +168,6 @@ func (e *Engine) scanOne(ctx context.Context, fi fsutil.FileInfo, deepFn func(fs
 			MarkerType:   res.MarkerType,  
 			Score:        res.Score,  
 			MatchedRules: joinIDs(res.MatchedIDs),  
-			SHA256:       hashFile(fi.Path),  
 		})  
 	}  
 }  
@@ -171,6 +182,72 @@ func (e *Engine) extract(fi fsutil.FileInfo) (string, error) {
 		return pdf.Extract(fi.Path, e.cfg.Scan.ScanScope)  
 	default: // image + loại khác: không có text -> deep queue  
 		return "", nil  
+	}  
+}  
+  
+// DeepWorker chạy deep queue: gọi với channel trả về từ Run().  
+// workers riêng ít hơn (mặc định 2), chỉ chạy khi deep.Available().  
+func (e *Engine) DeepWorker(ctx context.Context, jobs <-chan fsutil.FileInfo, workers int) {  
+	if workers <= 0 {  
+		workers = 2  
+	}  
+	var wg sync.WaitGroup  
+	for i := 0; i < workers; i++ {  
+		wg.Add(1)  
+		go func() {  
+			defer wg.Done()  
+			for fi := range jobs {  
+				e.deepScan(ctx, fi)  
+				e.deepQ.Add(-1)  
+			}  
+		}()  
+	}  
+	wg.Wait()  
+}  
+  
+func (e *Engine) deepScan(ctx context.Context, fi fsutil.FileInfo) {  
+	opt := deep.Options{  
+		TimeoutSec:  e.cfg.Deep.TimeoutSec,  
+		MaxPages:    e.cfg.Deep.MaxPages,  
+		MaxRenderMP: e.cfg.Deep.MaxRenderMP,  
+		ScanScope:   e.cfg.Scan.ScanScope,  
+		TempDir:     filepath.Join(e.cfg.ExeDir, "scanner", "tmp"),  
+	}  
+	var texts []deep.OCRText  
+	var err error  
+	if fi.Ext == "pdf" {  
+		texts, err = deep.ScanPDF(ctx, fi.Path, opt)  
+	} else {  
+		texts, err = deep.ScanImage(ctx, fi.Path, opt)  
+	}  
+	if err != nil {  
+		code := "OCR_FAILED"  
+		if strings.Contains(err.Error(), "OCR_UNAVAILABLE") {  
+			code = "OCR_UNAVAILABLE"  
+		}  
+		e.addErr(fi.Path, code)  
+		return  
+	}  
+	// mọi text OCR qua rule engine y hệt nhánh text (spec §3)  
+	for _, t := range texts {  
+		src := rules.SrcBody  
+		switch t.Source {  
+		case "strip":  
+			src = rules.SrcStrip  
+		case "region":  
+			src = rules.SrcRegion  
+		}  
+		res := e.lib.Match(t.Text, src, e.minScore, e.cfg.Scan.HeaderBoost)  
+		if res.Score >= e.minScore && len(res.MatchedIDs) > 0 {  
+			e.addFinding(Finding{  
+				Path:         fi.Path,  
+				Case:         res.MaxCase.String(),  
+				MarkerType:   res.MarkerType,  
+				Score:        res.Score,  
+				MatchedRules: joinIDs(res.MatchedIDs),  
+			})  
+			return // 1 finding per file đủ  
+		}  
 	}  
 }  
   
@@ -214,14 +291,7 @@ func (e *Engine) Results() ([]Finding, []ScanError) {
 }  
   
 func joinIDs(ids []string) string {  
-	out := ""  
-	for i, id := range ids {  
-		if i > 0 {  
-			out += ","  
-		}  
-		out += id  
-	}  
-	return out  
+	return strings.Join(ids, ",")  
 }  
   
 func hashFile(path string) string {  
@@ -254,4 +324,4 @@ func Verdict(findings []Finding) string {
 		return "NGHI_NGO"  
 	}  
 	return "SACH"  
-}  
+} 

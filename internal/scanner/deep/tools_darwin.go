@@ -6,9 +6,12 @@ func toolsDir() string { return "" }
   
 // Available trên macOS: check PATH (brew tesseract + poppler).  
 func Available() bool {  
-	_, e1 := exec.LookPath("tesseract")  
-	_, e2 := exec.LookPath("pdftoppm")  
-	return e1 == nil && e2 == nil  
+	for _, b := range []string{"tesseract", "pdftoppm", "pdfinfo"} {  
+		if _, err := exec.LookPath(b); err != nil {  
+			return false  
+		}  
+	}  
+	return true  
 }  
   
 func ensureTools(string) error { return nil } // macOS dùng PATH  
