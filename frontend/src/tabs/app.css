@@ -1,3 +1,52 @@
+:root {  
+  --bg: #0d1117;  
+  --bg-soft: #161b22;  
+  --card: rgba(255, 255, 255, 0.04);  
+  --card-border: rgba(255, 255, 255, 0.08);  
+  --ink: #e6edf3;  
+  --muted: #8b949e;  
+  --red: #f85149;  
+  --yellow: #e3b341;  
+  --green: #3fb950;  
+  --accent: #58a6ff;  
+  --radius: 14px;  
+}  
+  
 * { box-sizing: border-box; }  
-body { margin: 0; font-family: -apple-system, "Segoe UI", sans-serif; font-size: 14px; color: #1d2939; background: #f4f6fa; }  
+body {  
+  margin: 0;  
+  font-family: "Inter", -apple-system, "Segoe UI", sans-serif;  
+  font-size: 14px;  
+  background: var(--bg);  
+  color: var(--ink);  
+  -webkit-font-smoothing: antialiased;  
+}  
 #app { min-height: 100vh; }  
+  
+.card {  
+  background: var(--card);  
+  border: 1px solid var(--card-border);  
+  border-radius: var(--radius);  
+  padding: 20px;  
+  backdrop-filter: blur(8px);  
+}  
+  
+input[type="text"] {  
+  background: var(--bg-soft);  
+  border: 1px solid var(--card-border);  
+  border-radius: 8px;  
+  color: var(--ink);  
+  padding: 9px 12px;  
+  font-size: 13px;  
+  outline: none;  
+  transition: border-color 0.15s;  
+}  
+input[type="text"]:focus { border-color: var(--accent); }  
+  
+button {  
+  font-family: inherit;  
+  cursor: pointer;  
+  border: 0;  
+  border-radius: 8px;  
+  transition: all 0.15s;  
+}  

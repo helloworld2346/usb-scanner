@@ -1,64 +1,67 @@
-<script>  
-  import Scan from './tabs/Scan.svelte'  
-  import Results from './tabs/Results.svelte'  
-  import Rules from './tabs/Rules.svelte'  
-  import History from './tabs/History.svelte'  
-  import logo from './assets/logo.png'  
-  
-  let tab = $state('scan')  
-  const tabs = [  
-    { id: 'scan', label: 'Quét' },  
-    { id: 'results', label: 'Kết quả' },  
-    { id: 'rules', label: 'Rules' },  
-    { id: 'history', label: 'Lịch sử' },  
-  ]  
-</script>  
-  
-<div class="shell">  
-  <header>  
-    <div class="brand">  
-      <img src={logo} alt="" />  
-      <div>  
-        <div class="name">SECRET SCANNER</div>  
-        <div class="sub">Kiểm tra dấu hiệu mật · TT 115/2026/TT-BQP</div>  
-      </div>  
-    </div>  
-    <nav>  
-      {#each tabs as t}  
-        <button class:active={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>  
-      {/each}  
-    </nav>  
-    <div class="ver">v0.1</div>  
-  </header>  
-  
-  <main>  
-    {#if tab === 'scan'}<Scan ondone={() => (tab = 'results')} />{/if}  
-    {#if tab === 'results'}<Results />{/if}  
-    {#if tab === 'rules'}<Rules />{/if}  
-    {#if tab === 'history'}<History />{/if}  
-  </main>  
-</div>  
-  
-<style>  
-  .shell { min-height: 100vh; display: flex; flex-direction: column; }  
-  header {  
-    display: flex; align-items: center; gap: 32px;  
-    background: linear-gradient(90deg, #141c28 0%, #1d2a3d 70%, #233550 100%);  
-    color: #fff; padding: 0 24px; height: 64px;  
-    border-bottom: 3px solid #c0392b;  
-  }  
-  .brand { display: flex; align-items: center; gap: 12px; }  
-  .brand img { width: 38px; height: 38px; border-radius: 8px; }  
-  .name { font-weight: 800; font-size: 15px; letter-spacing: 1.5px; }  
-  .sub { font-size: 11px; color: #8fa3bd; margin-top: 1px; }  
-  nav { display: flex; gap: 4px; flex: 1; }  
-  nav button {  
-    padding: 8px 18px; border: 0; border-radius: 6px;  
-    background: transparent; color: #b8c4d6; font-size: 14px; font-weight: 500;  
-    cursor: pointer;  
-  }  
-  nav button:hover { color: #fff; background: #ffffff14; }  
-  nav button.active { background: #c0392b; color: #fff; }  
-  .ver { font-size: 11px; color: #5a6a82; }  
-  main { flex: 1; padding: 28px 32px; max-width: 1200px; width: 100%; margin: 0 auto; }  
-</style>  
+<script>
+  import Scan from './tabs/Scan.svelte'
+  import Results from './tabs/Results.svelte'
+  import Rules from './tabs/Rules.svelte'
+  import History from './tabs/History.svelte'
+  import logo from './assets/logo.png'
+
+  let tab = $state('scan')
+  const tabs = [
+    { id: 'scan', label: 'QUÉT' },
+    { id: 'results', label: 'KẾT QUẢ' },
+    { id: 'rules', label: 'RULES' },
+    { id: 'history', label: 'LỊCH SỬ' },
+  ]
+</script>
+
+<header>
+  <div class="band">
+    <img src={logo} alt="logo" />
+    <div>
+      <h1>USB SECRET SCANNER</h1>
+      <p>KIỂM TRA DẤU MẬT TÀI LIỆU · TT115/2026/TT-BQP</p>
+    </div>
+    <div class="rank">★★★</div>
+  </div>
+  <nav>
+    {#each tabs as t}
+      <button class:active={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>
+    {/each}
+  </nav>
+</header>
+
+<main>
+  {#if tab === 'scan'}<Scan ondone={() => (tab = 'results')} />{/if}
+  {#if tab === 'results'}<Results />{/if}
+  {#if tab === 'rules'}<Rules />{/if}
+  {#if tab === 'history'}<History />{/if}
+</main>
+
+<style>
+  header { border-bottom: 3px solid var(--khaki); }
+  .band {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px 24px;
+    background: linear-gradient(180deg, #3a4130, #2b2f23);
+  }
+  .band img { width: 44px; height: 44px; }
+  .band h1 { margin: 0; font-size: 20px; color: var(--khaki); }
+  .band p { margin: 2px 0 0; font-size: 11px; color: var(--muted); letter-spacing: 1px; }
+  .rank { margin-left: auto; color: var(--khaki); font-size: 20px; letter-spacing: 6px; }
+  nav { display: flex; background: var(--bg-soft); }
+  nav button {
+    flex: 1;
+    padding: 10px;
+    border: 0;
+    border-right: 1px solid var(--card-border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 12px;
+  }
+  nav button.active { background: var(--khaki); color: #2b2f23; font-weight: 700; }
+  nav button:hover:not(.active) { color: var(--ink); background: rgba(201, 180, 88, 0.08); }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+</style>

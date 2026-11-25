@@ -41,6 +41,24 @@ func TestVerdict(t *testing.T) {
 	}  
 }  
   
+func TestProgressWaitsForDeepQueue(t *testing.T) {
+	e := &Engine{total: 10}
+	e.scanned.Store(10)
+	e.deepQ.Store(1)
+	e.deepTotal.Store(2)
+
+	prog := e.Progress()
+	if prog.DeepTotal != 2 || prog.DeepQueue != 1 || prog.Done {
+		t.Fatalf("deep scan still pending, got %+v", prog)
+	}
+
+	e.deepQ.Store(0)
+	prog = e.Progress()
+	if prog.DeepTotal != 2 || !prog.Done {
+		t.Fatalf("deep scan complete, got %+v", prog)
+	}
+}
+
 func TestRunCancel(t *testing.T) {  
 	lib, err := rules.Load("/nonexistent", embed, "ALL")  
 	if err != nil {  

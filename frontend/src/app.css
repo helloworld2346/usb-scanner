@@ -1,3 +1,66 @@
-* { box-sizing: border-box; }  
-body { margin: 0; font-family: -apple-system, "Segoe UI", sans-serif; font-size: 14px; }  
-#app { min-height: 100vh; }  
+:root {
+  --bg: #2b2f23;
+  --bg-soft: #343a2a;
+  --card: #3a4130;
+  --card-border: #565f45;
+  --ink: #e8e3d0;
+  --muted: #a8a58c;
+  --khaki: #c9b458;
+  --olive: #7a8450;
+  --red: #d64533;
+  --green: #8fb573;
+  --radius: 4px;
+  --line: var(--card-border);
+  --amber: var(--khaki);
+  --amber-dim: var(--olive);
+  --mono: "Courier New", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Courier New", ui-monospace, monospace;
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--ink);
+  background-image: repeating-linear-gradient(
+    45deg, rgba(0, 0, 0, 0.06) 0 2px, transparent 2px 8px
+  );
+}
+
+#app { min-height: 100vh; }
+
+h1, h2, h3, .stencil {
+  font-family: "Arial Black", "Courier New", sans-serif;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
+  position: relative;
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px dashed rgba(201, 180, 88, 0.25);
+  pointer-events: none;
+}
+
+button {
+  font-family: inherit;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--card-border); }
+::-webkit-scrollbar-track { background: var(--bg-soft); }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,6 +18,8 @@ import (
 	"usb-secret-scanner/internal/scanner/deep"
 	"usb-secret-scanner/internal/scanner/engine"
 	"usb-secret-scanner/internal/scanner/rules"
+
+	goruntime "runtime"
 )
 
 type App struct {
@@ -174,8 +177,21 @@ func (a *App) ListReports() []string {
 	return entries
 }
 
-func (a *App) PickDirectory() (string, error) {  
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{  
-		Title: "Chọn thư mục cần quét",  
-	})  
-}  
+func (a *App) PickDirectory() (string, error) {
+	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Chọn thư mục cần quét",
+	})
+}
+
+func (a *App) OpenPath(path string) error {
+	var cmd *exec.Cmd
+	switch goruntime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", path)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", path)
+	default:
+		cmd = exec.Command("xdg-open", path)
+	}
+	return cmd.Start()
+}
