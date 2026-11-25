@@ -1,6 +1,7 @@
 package deep  
   
 import (  
+	"bytes"
 	"context"  
 	"fmt"  
 	"image"  
@@ -60,6 +61,7 @@ func ScanPDF(ctx context.Context, path string, opt Options) ([]OCRText, error) {
   
 	pages := renderPages(path, opt)  
 	var out []OCRText  
+	var ocrErr error
 	for _, pg := range pages {  
 		select {  
 		case <-ctx.Done():  
@@ -71,11 +73,12 @@ func ScanPDF(ctx context.Context, path string, opt Options) ([]OCRText, error) {
 			continue  
 		}  
 		texts, err := ocrImage(ctx, img, tmp, opt)  
-		if err == nil {  
-			out = append(out, texts...)  
+		out = append(out, texts...)
+		if err != nil && ocrErr == nil {
+			ocrErr = err
 		}  
 	}  
-	return out, nil  
+	return out, ocrErr
 }  
   
 // ScanImage OCR 1 file ảnh (png/jpg/tiff/bmp/gif).  
@@ -170,15 +173,26 @@ func ocrImage(ctx context.Context, imgPath, tmpDir string, opt Options) ([]OCRTe
 	}  
   
 	var out []OCRText  
+	var ocrErr error
+	appendOCR := func(source, path string) {
+		t, err := ocr(ctx, path)
+		if err != nil {
+			if ocrErr == nil {
+				ocrErr = err
+			}
+			return
+		}
+		if strings.TrimSpace(t) != "" {
+			out = append(out, OCRText{Source: source, Text: t})
+		}
+	}
 	// strip header + footer — luôn chạy, không phụ thuộc detect màu  
 	for i, r := range [][2]int{{0, h * 15 / 100}, {h * 90 / 100, h}} {  
 		crop := filepath.Join(tmpDir, fmt.Sprintf("strip_%d.png", i))  
 		if err := saveCrop(img, r[0], r[1], crop); err != nil {  
 			continue  
 		}  
-		if t, err := ocr(ctx, crop); err == nil && strings.TrimSpace(t) != "" {  
-			out = append(out, OCRText{Source: "strip", Text: t})  
-		}  
+		appendOCR("strip", crop)
 	}  
 	// stamp regions ngoài strip  
 	for i, reg := range FindStampRegions(img) {  
@@ -186,17 +200,13 @@ func ocrImage(ctx context.Context, imgPath, tmpDir string, opt Options) ([]OCRTe
 		if err := saveRegion(img, reg, crop); err != nil {  
 			continue  
 		}  
-		if t, err := ocr(ctx, crop); err == nil && strings.TrimSpace(t) != "" {  
-			out = append(out, OCRText{Source: "region", Text: t})  
-		}  
+		appendOCR("region", crop)
 	}  
 	// body (chỉ khi full scope)  
 	if opt.ScanScope == "full" {  
-		if t, err := ocr(ctx, imgPath); err == nil && strings.TrimSpace(t) != "" {  
-			out = append(out, OCRText{Source: "body", Text: t})  
-		}  
+		appendOCR("body", imgPath)
 	}  
-	return out, nil  
+	return out, ocrErr
 }  
   
 // ocr gọi tesseract: stdin=PNG, stdout=text.  
@@ -210,8 +220,10 @@ func ocr(ctx context.Context, pngPath string) (string, error) {
 	cmd.Stdin = f  
 	var sb strings.Builder  
 	cmd.Stdout = &sb  
+	var errBuf bytes.Buffer
+	cmd.Stderr = &errBuf
 	if err := cmd.Run(); err != nil {  
-		return "", fmt.Errorf("OCR_FAILED: %w", err)  
+		return "", fmt.Errorf("OCR_FAILED: %w: %s", err, strings.TrimSpace(errBuf.String()))
 	}  
 	return sb.String(), nil  
 }  

@@ -26,6 +26,10 @@ export function ListReports() {
   return window['go']['main']['App']['ListReports']();
 }
 
+export function PickDirectory() {
+  return window['go']['main']['App']['PickDirectory']();
+}
+
 export function StartScan(arg1) {
   return window['go']['main']['App']['StartScan'](arg1);
 }

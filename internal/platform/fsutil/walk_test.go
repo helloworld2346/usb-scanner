@@ -25,6 +25,23 @@ func TestWalkFilter(t *testing.T) {
 	}  
 }  
   
+func TestWalkAlwaysSkipsOfficeLockFiles(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "~$lock.docx"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(dir, "document.docx"), []byte("x"), 0o644)
+
+	files, err := Walk([]string{dir}, WalkOptions{
+		Extensions:  []string{"docx"},
+		IncludeTemp: true,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || filepath.Base(files[0].Path) != "document.docx" {
+		t.Fatalf("got %+v", files)
+	}
+}
+
 func TestWalkCheckpoint(t *testing.T) {  
 	dir := t.TempDir()  
 	p := filepath.Join(dir, "a.docx")  

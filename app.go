@@ -108,7 +108,9 @@ func (a *App) StartScan(roots []string) error {
 		for _, fi := range files {
 			cp.Files[fi.Path] = fi.ModTime
 		}
-		cp.Save(cpPath)
+		if err := cp.Save(cpPath); err != nil {
+			runtime.EventsEmit(a.ctx, "scan:error", "checkpoint: "+err.Error())
+		}
 
 		runtime.EventsEmit(a.ctx, "scan:done", map[string]any{
 			"report": reportPath,
@@ -177,3 +179,9 @@ func (a *App) ListReports() []string {
 	}
 	return entries
 }
+
+func (a *App) PickDirectory() (string, error) {  
+	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{  
+		Title: "Chọn thư mục cần quét",  
+	})  
+}  

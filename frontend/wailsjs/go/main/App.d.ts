@@ -14,4 +14,6 @@ export function ListDrives():Promise<Array<string>>;
 
 export function ListReports():Promise<Array<string>>;
 
+export function PickDirectory():Promise<string>;
+
 export function StartScan(arg1:Array<string>):Promise<void>;

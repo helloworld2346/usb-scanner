@@ -1,9 +1,154 @@
-{  
-  "name": "default",  
-  "rules": [  
-    { "id": "r1", "pattern": "TUYỆT\\s*MẬT", "is_regex": true,  "type": "text",  "case_sensitive": false, "score": 40, "case": "TUYET_MAT" },  
-    { "id": "r2", "pattern": "TỐI\\s*MẬT",   "is_regex": true,  "type": "text",  "case_sensitive": false, "score": 30, "case": "TOI_MAT" },  
-    { "id": "r3", "pattern": "\\bMẬT\\b",    "is_regex": true,  "type": "text",  "case_sensitive": false, "score": 15, "case": "MAT" },  
-    { "id": "r4", "pattern": "TUYỆT\\s*MẬT", "is_regex": true,  "type": "stamp", "case_sensitive": false, "score": 40, "case": "TUYET_MAT", "requires": "ocr" }  
-  ]  
-}  
+{
+  "name": "tt115-2026",
+  "rules": [
+    {
+      "id": "r1",
+      "pattern": "TUYỆT\\s*MẬT",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 40,
+      "case": "TUYET_MAT"
+    },
+    {
+      "id": "r2",
+      "pattern": "(TỐI|TÔI)\\s*MẬT",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 30,
+      "case": "TOI_MAT"
+    },
+    {
+      "id": "r3",
+      "pattern": "(^|[^A-ZÀ-ỸĐ])MẬT([^A-ZÀ-ỸĐ]|$)",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": true,
+      "score": 15,
+      "case": "MAT"
+    },
+
+    {
+      "id": "r4",
+      "pattern": "TUYỆT\\s*MẬT",
+      "is_regex": true,
+      "type": "stamp",
+      "case_sensitive": false,
+      "score": 40,
+      "case": "TUYET_MAT",
+      "requires": "ocr"
+    },
+    {
+      "id": "r5",
+      "pattern": "(TỐI|TÔI)\\s*MẬT",
+      "is_regex": true,
+      "type": "stamp",
+      "case_sensitive": false,
+      "score": 30,
+      "case": "TOI_MAT",
+      "requires": "ocr"
+    },
+    {
+      "id": "r6",
+      "pattern": "(^|[^A-ZÀ-ỸĐ])MẬT([^A-ZÀ-ỸĐ]|$)",
+      "is_regex": true,
+      "type": "stamp",
+      "case_sensitive": true,
+      "score": 15,
+      "case": "MAT",
+      "requires": "ocr"
+    },
+
+    {
+      "id": "r7",
+      "pattern": "BẢN\\s*SAO\\s*BÍ\\s*MẬT\\s*NHÀ\\s*NƯỚC",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 25,
+      "case": "MAT"
+    },
+    {
+      "id": "r8",
+      "pattern": "BẢN\\s*IN\\s*VĂN\\s*BẢN\\s*ĐIỆN\\s*TỬ\\s*BÍ\\s*MẬT",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 25,
+      "case": "MAT"
+    },
+    {
+      "id": "r9",
+      "pattern": "THỜI\\s*HẠN\\s*BẢO\\s*VỆ\\s*BMNN",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 20,
+      "case": "MAT"
+    },
+    {
+      "id": "r10",
+      "pattern": "GIA\\s*HẠN\\s*THỜI\\s*HẠN\\s*BẢO\\s*VỆ",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 20,
+      "case": "MAT"
+    },
+    {
+      "id": "r11",
+      "pattern": "GIẢI\\s*MẬT",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 20,
+      "case": "MAT"
+    },
+    {
+      "id": "r12",
+      "pattern": "(GIẢM\\s*XUỐNG|TĂNG\\s*LÊN)\\s*(TUYỆT|TỐI)\\s*MẬT",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 25,
+      "case": "TOI_MAT"
+    },
+    {
+      "id": "r13",
+      "pattern": "TÀI\\s*LIỆU\\s*THU\\s*HỒI",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 15,
+      "case": "MAT"
+    },
+    {
+      "id": "r14",
+      "pattern": "CHỈ\\s*NGƯỜI\\s*CÓ\\s*TÊN\\s*MỚI\\s*ĐƯỢC\\s*BÓC\\s*BÌ",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 15,
+      "case": "MAT"
+    },
+    {
+      "id": "r15",
+      "pattern": "VĂN\\s*BẢN\\s*ĐIỆN\\s*TỬ\\s*BÍ\\s*MẬT\\s*NHÀ\\s*NƯỚC\\s*ĐẾN",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": false,
+      "score": 20,
+      "case": "MAT"
+    },
+    {
+      "id": "r16",
+      "pattern": "(^|[^A-ZÀ-ỸĐ])(TuM|TM)([^A-ZÀ-ỸĐa-zà-ỹđ]|$)",
+      "is_regex": true,
+      "type": "text",
+      "case_sensitive": true,
+      "score": 10,
+      "case": "MAT"
+    }
+  ]
+}

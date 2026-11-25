@@ -1,7 +1,7 @@
 <script>  
   import { onMount, createEventDispatcher } from 'svelte'  
   import { EventsOn } from '../../wailsjs/runtime/runtime'  
-  import { StartScan, CancelScan, ListDrives, DeepAvailable, GetConfig } from '../../wailsjs/go/main/App'  
+  import { StartScan, CancelScan, ListDrives, DeepAvailable, GetConfig, PickDirectory } from '../../wailsjs/go/main/App'  
   
   const dispatch = createEventDispatcher()  
   
@@ -29,9 +29,18 @@
     selected = selected.includes(d) ? selected.filter(x => x !== d) : [...selected, d]  
   }  
   
+  async function pickDir() {  
+    const dir = await PickDirectory()  
+    if (dir && !selected.includes(dir)) selected = [...selected, dir]  
+  }  
+  
+  function removeSel(d) {  
+    selected = selected.filter(x => x !== d)  
+  }  
+  
   async function start() {  
-    const roots = customPath ? [customPath] : selected  
-    if (!roots.length) return alert('Chọn ổ đĩa hoặc nhập thư mục')  
+    const roots = customPath ? [...selected, customPath] : selected  
+    if (!roots.length) return alert('Chọn ổ đĩa hoặc thư mục')  
     running = true  
     progress = { total: 0, scanned: 0, deep_queue: 0, findings: 0, done: false }  
     await StartScan(roots)  
@@ -53,8 +62,19 @@
   <label><input type="checkbox" checked={selected.includes(d)} on:change={() => toggle(d)} /> {d}</label>  
 {/each}  
   
-<h3>Hoặc thư mục</h3>  
-<input bind:value={customPath} placeholder="/path/to/folder" style="width: 400px" />  
+<h3>Thư mục</h3>  
+<div class="row">  
+  <input bind:value={customPath} placeholder="/path/to/folder" style="width: 400px" />  
+  <button on:click={pickDir}>Chọn thư mục...</button>  
+</div>  
+  
+{#if selected.length}  
+  <ul class="sel-list">  
+    {#each selected as s}  
+      <li class="mono">{s} <button class="rm" on:click={() => removeSel(s)}>x</button></li>  
+    {/each}  
+  </ul>  
+{/if}  
   
 <div style="margin-top: 16px">  
   {#if running}  
@@ -74,4 +94,8 @@
   .bar { height: 12px; background: #eee; margin-top: 12px; }  
   .fill { height: 100%; background: #2a7; transition: width 0.3s; }  
   label { display: block; margin: 4px 0; }  
+  .row { display: flex; gap: 8px; }  
+  .sel-list { margin: 8px 0; padding-left: 16px; }  
+  .mono { font-family: monospace; font-size: 12px; }  
+  .rm { margin-left: 8px; }  
 </style>  

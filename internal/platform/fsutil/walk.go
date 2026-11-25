@@ -67,6 +67,9 @@ func Walk(roots []string, opt WalkOptions, onErr func(path string, err error)) (
 				return nil  
 			}  
 			name := d.Name()  
+			if strings.HasPrefix(name, "~$") {
+				return nil
+			}
 			if !opt.IncludeHidden && strings.HasPrefix(name, ".") {  
 				if d.IsDir() {  
 					return filepath.SkipDir  

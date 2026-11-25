@@ -10,8 +10,9 @@ var embed = map[string][]byte{
 	"default.json": []byte(`{"name":"default","rules":[  
 		{"id":"r1","pattern":"TUYỆT\\s*MẬT","is_regex":true,"type":"text","case_sensitive":false,"score":40,"case":"TUYET_MAT"},  
 		{"id":"r2","pattern":"TỐI\\s*MẬT","is_regex":true,"type":"text","case_sensitive":false,"score":30,"case":"TOI_MAT"},  
-		{"id":"r3","pattern":"\\bMẬT\\b","is_regex":true,"type":"text","case_sensitive":false,"score":15,"case":"MAT"},  
-		{"id":"r4","pattern":"TUYỆT\\s*MẬT","is_regex":true,"type":"stamp","case_sensitive":false,"score":40,"case":"TUYET_MAT","requires":"ocr"}  
+		{"id":"r3","pattern":"(^|[^A-ZÀ-ỸĐ])MẬT([^A-ZÀ-ỸĐ]|$)","is_regex":true,"type":"text","case_sensitive":true,"score":15,"case":"MAT"},
+		{"id":"r4","pattern":"TUYỆT\\s*MẬT","is_regex":true,"type":"stamp","case_sensitive":false,"score":40,"case":"TUYET_MAT","requires":"ocr"},
+		{"id":"r6","pattern":"(^|[^A-ZÀ-ỸĐ])MẬT([^A-ZÀ-ỸĐ]|$)","is_regex":true,"type":"stamp","case_sensitive":true,"score":15,"case":"MAT","requires":"ocr"}
 	]}`),  
 }  
   
@@ -60,6 +61,35 @@ func TestStampOnlyStripRegion(t *testing.T) {
 	}  
 }  
   
+func TestMatMarkerRequiresUppercase(t *testing.T) {
+	l := load(t)
+	for _, tc := range []struct {
+		text string
+		src  Source
+		id   string
+		want bool
+	}{
+		{text: "mật độ", src: SrcText, id: "r3"},
+		{text: "bảo mật", src: SrcText, id: "r3"},
+		{text: "MẬT", src: SrcText, id: "r3", want: true},
+		{text: "mật", src: SrcStrip, id: "r6"},
+		{text: "MẬT", src: SrcStrip, id: "r6", want: true},
+	} {
+		t.Run(tc.text+"_"+tc.id, func(t *testing.T) {
+			res := l.Match(tc.text, tc.src, 0, 0)
+			found := false
+			for _, id := range res.MatchedIDs {
+				if id == tc.id {
+					found = true
+				}
+			}
+			if found != tc.want {
+				t.Fatalf("rule %s matched %q = %t, want %t", tc.id, tc.text, found, tc.want)
+			}
+		})
+	}
+}
+
 func TestHeaderBoost(t *testing.T) {  
 	l := load(t)  
 	plain := l.Match("TỐI MẬT", SrcBody, 15, 0)  

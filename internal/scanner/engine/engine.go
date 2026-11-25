@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"  
 	"encoding/hex"  
 	"io"  
+	"log/slog"
 	"os"  
 	"path/filepath"  
 	"strings"  
@@ -221,12 +222,12 @@ func (e *Engine) deepScan(ctx context.Context, fi fsutil.FileInfo) {
 		texts, err = deep.ScanImage(ctx, fi.Path, opt)  
 	}  
 	if err != nil {  
+		slog.Error("deep scan failed", "path", fi.Path, "error", err)
 		code := "OCR_FAILED"  
 		if strings.Contains(err.Error(), "OCR_UNAVAILABLE") {  
 			code = "OCR_UNAVAILABLE"  
 		}  
 		e.addErr(fi.Path, code)  
-		return  
 	}  
 	// mọi text OCR qua rule engine y hệt nhánh text (spec §3)  
 	for _, t := range texts {  
