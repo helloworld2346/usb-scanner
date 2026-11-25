@@ -52,12 +52,9 @@ func isStampPixel(c color.Color) bool {
 	r8, g8, b8 := r>>8, g>>8, bl>>8  
 	maxc := max3(r8, g8, b8)  
 	minc := min3(r8, g8, b8)  
-	// màu bão hòa: kênh chênh lớn  
-	if maxc-minc > 80 && maxc > 120 {  
-		return true  
-	}  
-	// đen đậm (chữ/dấu trắng đen)  
-	return maxc < 60  
+	// chỉ màu bão hòa (dấu mực đỏ/xanh/tím) — bỏ nhánh đen đậm  
+	// vì nó match cả text thường -> region = cả trang  
+	return maxc-minc > 80 && maxc > 120  
 }  
   
 // mergeRects gom các cell chạm/cạnh nhau thành region lớn.  

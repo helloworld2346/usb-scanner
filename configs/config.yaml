@@ -1,23 +1,23 @@
-scan:  
-  mode: audit  
-  extensions: [pdf, doc, docx, xls, xlsx, ppt, pptx]  
-  include_hidden: true  
-  include_temp: true  
-  max_file_size_mb: 200  
-  workers: 8  
-  whitelist: []  
-  skip_paths: []  
-  scan_scope: first_page  
-  header_boost: 20  
-deep:  
-  timeout_sec: 60  
-  max_pages: 20  
-  max_render_mp: 25  
-  min_text_len: 20  
-rules:  
-  dir: ./rules  
-  min_score: 0  
-  case: ALL  
-report:  
-  format: xlsx  
-  output_dir: ./scanner  
+scan:
+  mode: audit
+  extensions: [pdf, doc, docx, xls, xlsx, ppt, pptx]
+  include_hidden: true
+  include_temp: true
+  max_file_size_mb: 200
+  workers: 8
+  whitelist: []
+  skip_paths: []
+  scan_scope: first_page
+  header_boost: 20
+deep:
+  timeout_sec: 180
+  max_pages: 5
+  max_render_mp: 25
+  min_text_len: 20
+rules:
+  dir: ./rules
+  min_score: 0
+  case: ALL
+report:
+  format: xlsx
+  output_dir: ./scanner
