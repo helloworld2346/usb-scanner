@@ -8,6 +8,7 @@ require (
 	github.com/richardlehane/mscfb v1.0.10
 	github.com/wailsapp/wails/v2 v2.9.2
 	github.com/xuri/excelize/v2 v2.11.1
+	golang.org/x/image v0.44.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 

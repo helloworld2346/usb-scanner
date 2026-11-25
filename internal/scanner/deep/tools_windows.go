@@ -21,7 +21,7 @@ func toolsDir() string {
 // Available check exeDir/tools/tesseract.exe + pdftoppm.exe.  
 func Available() bool {  
 	dir := toolsDir()  
-	for _, b := range []string{"tesseract.exe", "pdftoppm.exe"} {  
+	for _, b := range []string{"tesseract.exe", "pdftoppm.exe", "pdfinfo.exe"} {  
 		if st, err := os.Stat(filepath.Join(dir, b)); err != nil || st.IsDir() {  
 			return false  
 		}  

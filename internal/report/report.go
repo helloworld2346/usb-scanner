@@ -93,5 +93,23 @@ func writeXLSX(path string, findings []engine.Finding, mode string) error {
 		f.SetCellValue("Summary", "D1", "verdict")  
 		f.SetCellValue("Summary", "D2", engine.Verdict(findings))  
 	}  
+	if mode == "inventory" {  
+		f.NewSheet("ByDir")  
+		f.SetCellValue("ByDir", "A1", "directory")  
+		f.SetCellValue("ByDir", "B1", "count")  
+		dirs := map[string]int{}  
+		for _, fi := range findings {  
+			dirs[filepath.Dir(fi.Path)]++  
+		}  
+		dkeys := make([]string, 0, len(dirs))  
+		for k := range dirs {  
+			dkeys = append(dkeys, k)  
+		}  
+		sort.Strings(dkeys)  
+		for i, k := range dkeys {  
+			f.SetCellValue("ByDir", fmt.Sprintf("A%d", i+2), k)  
+			f.SetCellValue("ByDir", fmt.Sprintf("B%d", i+2), dirs[k])  
+		}  
+	}  
 	return f.SaveAs(path)  
 }  

@@ -4,12 +4,18 @@ import (
 	"context"  
 	"fmt"  
 	"image"  
+	_ "image/gif"  
+	_ "image/jpeg"  
+	_ "image/png"  
 	"io"  
 	"os"  
 	"os/exec"  
 	"path/filepath"  
 	"strings"  
 	"time"  
+  
+	_ "golang.org/x/image/bmp"  
+	_ "golang.org/x/image/tiff"  
 )  
   
 // ToolsDir thư mục chứa tesseract + pdftoppm (Windows: exeDir/tools).  
@@ -52,7 +58,7 @@ func ScanPDF(ctx context.Context, path string, opt Options) ([]OCRText, error) {
 	}  
 	defer os.RemoveAll(tmp)  
   
-	pages := renderPages(opt)  
+	pages := renderPages(path, opt)  
 	var out []OCRText  
 	for _, pg := range pages {  
 		select {  
@@ -64,7 +70,7 @@ func ScanPDF(ctx context.Context, path string, opt Options) ([]OCRText, error) {
 		if err != nil {  
 			continue  
 		}  
-		texts, err := ocrImage(ctx, img, opt)  
+		texts, err := ocrImage(ctx, img, tmp, opt)  
 		if err == nil {  
 			out = append(out, texts...)  
 		}  
@@ -73,19 +79,30 @@ func ScanPDF(ctx context.Context, path string, opt Options) ([]OCRText, error) {
 }  
   
 // ScanImage OCR 1 file ảnh (png/jpg/tiff/bmp/gif).  
+// Crop/region ghi vào tmp trên USB — KHÔNG ghi cạnh file gốc của user.  
 func ScanImage(ctx context.Context, path string, opt Options) ([]OCRText, error) {  
 	if !Available() {  
 		return nil, fmt.Errorf("OCR_UNAVAILABLE")  
 	}  
+	if opt.TimeoutSec <= 0 {  
+		opt.TimeoutSec = 60  
+	}  
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(opt.TimeoutSec)*time.Second)  
 	defer cancel()  
-	return ocrImage(ctx, path, opt)  
+  
+	tmp, err := os.MkdirTemp(opt.TempDir, "deep-img-*")  
+	if err != nil {  
+		return nil, err  
+	}  
+	defer os.RemoveAll(tmp)  
+	return ocrImage(ctx, path, tmp, opt)  
 }  
   
-// renderPages trả list trang cần render theo scan_scope.  
-// "first_page" -> trang 1; "header_footer"/"full" -> pdftoppm -f 1 -l maxPages  
-// (trang cuối xử lý bằng -l khi biết total; đơn giản: render 1..maxPages).  
-func renderPages(opt Options) []int {  
+// renderPages trả list trang cần render theo scan_scope (spec §3.1):  
+//   - first_page: trang 1  
+//   - header_footer: trang 1 + trang cuối  
+//   - full: 1..maxPages  
+func renderPages(pdfPath string, opt Options) []int {  
 	max := opt.MaxPages  
 	if max <= 0 {  
 		max = 20  
@@ -93,8 +110,18 @@ func renderPages(opt Options) []int {
 	switch opt.ScanScope {  
 	case "first_page":  
 		return []int{1}  
-	default:  
-		pages := make([]int, max)  
+	case "header_footer":  
+		total := pdfNumPages(pdfPath)  
+		if total <= 1 {  
+			return []int{1}  
+		}  
+		return []int{1, total}  
+	default: // full  
+		total := pdfNumPages(pdfPath)  
+		if total <= 0 || total > max {  
+			total = max  
+		}  
+		pages := make([]int, total)  
 		for i := range pages {  
 			pages[i] = i + 1  
 		}  
@@ -102,37 +129,68 @@ func renderPages(opt Options) []int {
 	}  
 }  
   
+// pdfNumPages lấy tổng số trang qua pdfinfo (poppler); fail -> 0.  
+func pdfNumPages(pdfPath string) int {  
+	cmd := exec.Command(binPath("pdfinfo"), pdfPath)  
+	out, err := cmd.Output()  
+	if err != nil {  
+		return 0  
+	}  
+	for _, line := range strings.Split(string(out), "\n") {  
+		if strings.HasPrefix(line, "Pages:") {  
+			var n int  
+			if _, err := fmt.Sscanf(strings.TrimSpace(line[6:]), "%d", &n); err == nil {  
+				return n  
+			}  
+		}  
+	}  
+	return 0  
+}  
+  
 // renderPage gọi pdftoppm render 1 trang -> PNG, DPI 150 grayscale.  
+// pdftoppm zero-pad số trang theo tổng trang -> glob thay vì ghép tên cứng.  
 func renderPage(ctx context.Context, pdfPath string, page int, tmp string) (string, error) {  
 	out := filepath.Join(tmp, fmt.Sprintf("p%d", page))  
 	args := []string{  
 		"-f", fmt.Sprint(page), "-l", fmt.Sprint(page),  
 		"-r", "150", "-gray", "-png",  
+		"-singlefile",  
 		pdfPath, out,  
 	}  
 	if err := run(ctx, binPath("pdftoppm"), args...); err != nil {  
 		return "", err  
 	}  
-	return out + fmt.Sprintf("-%d.png", page), nil  
+	// -singlefile -> output là <out>.png không có số trang  
+	png := out + ".png"  
+	if _, err := os.Stat(png); err == nil {  
+		return png, nil  
+	}  
+	// fallback: glob nếu version pdftoppm vẫn thêm suffix  
+	matches, _ := filepath.Glob(out + "-*.png")  
+	if len(matches) > 0 {  
+		return matches[0], nil  
+	}  
+	return "", fmt.Errorf("EXTRACT_FAILED: pdftoppm không sinh output")  
 }  
   
 // ocrImage: LUÔN OCR strip header (top 15%) + footer (bottom 10%),  
 // sau đó FindStampRegions -> OCR region ngoài strip, cuối cùng body.  
-func ocrImage(ctx context.Context, imgPath string, opt Options) ([]OCRText, error) {  
+// Mọi file crop ghi vào tmpDir (USB), không ghi cạnh ảnh gốc.  
+func ocrImage(ctx context.Context, imgPath, tmpDir string, opt Options) ([]OCRText, error) {  
 	img, err := decodeImage(imgPath)  
 	if err != nil {  
 		return nil, err  
 	}  
 	b := img.Bounds()  
 	w, h := b.Dx(), b.Dy()  
-	if w*h > opt.MaxRenderMP*1_000_000 && opt.MaxRenderMP > 0 {  
+	if opt.MaxRenderMP > 0 && w*h > opt.MaxRenderMP*1_000_000 {  
 		return nil, fmt.Errorf("EXTRACT_FAILED: render quá lớn")  
 	}  
   
 	var out []OCRText  
 	// strip header + footer — luôn chạy, không phụ thuộc detect màu  
-	for _, r := range [][2]int{{0, h * 15 / 100}, {h * 90 / 100, h}} {  
-		crop := filepath.Join(filepath.Dir(imgPath), fmt.Sprintf("strip_%d.png", r[0]))  
+	for i, r := range [][2]int{{0, h * 15 / 100}, {h * 90 / 100, h}} {  
+		crop := filepath.Join(tmpDir, fmt.Sprintf("strip_%d.png", i))  
 		if err := saveCrop(img, r[0], r[1], crop); err != nil {  
 			continue  
 		}  
@@ -141,8 +199,8 @@ func ocrImage(ctx context.Context, imgPath string, opt Options) ([]OCRText, erro
 		}  
 	}  
 	// stamp regions ngoài strip  
-	for _, reg := range FindStampRegions(img) {  
-		crop := filepath.Join(filepath.Dir(imgPath), fmt.Sprintf("reg_%d_%d.png", reg.Min.Y, reg.Max.Y))  
+	for i, reg := range FindStampRegions(img) {  
+		crop := filepath.Join(tmpDir, fmt.Sprintf("reg_%d.png", i))  
 		if err := saveRegion(img, reg, crop); err != nil {  
 			continue  
 		}  
