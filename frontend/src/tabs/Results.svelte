@@ -1,15 +1,24 @@
 <script>  
   import { onMount } from 'svelte'  
   import { GetResults, OpenPath } from '../../wailsjs/go/main/App'  
-  import { EventsOn } from '../../wailsjs/runtime/runtime'  
   
-  let data = $state({ findings: [], errors: [], verdict: '' })  
+  let findings = $state([])  
+  let errors = $state([])  
+  let filter = $state('')  
   
-  async function reload() { data = await GetResults() }  
-  onMount(() => {  
-    reload()  
-    EventsOn('scan:done', reload)  
-  })  
+  onMount(load)  
+  
+  async function load() {  
+    const r = await GetResults()  
+    findings = r.findings || []  
+    errors = r.errors || []  
+  }  
+  
+  let filtered = $derived(  
+    filter  
+      ? findings.filter(f => f.path.toLowerCase().includes(filter.toLowerCase()))  
+      : findings  
+  )  
   
   function fmtSize(b) {  
     if (b == null) return '-'  
@@ -17,90 +26,133 @@
     if (b < 1048576) return (b / 1024).toFixed(1) + ' KB'  
     return (b / 1048576).toFixed(1) + ' MB'  
   }  
+  
   function fmtTime(t) {  
     if (!t) return '-'  
     return new Date(t * 1000).toLocaleString('vi-VN')  
   }  
-  function openFile(path) { OpenPath(path) }  
+  
+  function caseLabel(c) {  
+    return { TUYET_MAT: 'TUYỆT MẬT', TOI_MAT: 'TỐI MẬT', MAT: 'MẬT', NGHI_NGO: 'NGHI NGỜ' }[c] || c  
+  }  
+  
+  function typeLabel(t) {  
+    return t === 'stamp' ? 'Con dấu' : 'Văn bản'  
+  }  
 </script>  
   
-<div
-  class="verdict"
-  class:VI_PHAM={data.verdict === 'VI_PHAM'}
-  class:NGHI_NGO={data.verdict === 'NGHI_NGO'}
-  class:SACH={data.verdict === 'SACH'}
->
-  &gt;&gt; KET LUAN: {data.verdict || '...'} &lt;&lt;  
+<div class="stats">  
+  <div class="stat red"><div class="ic">!</div><div><div class="num">{findings.length}</div><div class="lbl">Phát hiện</div></div></div>  
+  <div class="stat amber"><div class="ic">×</div><div><div class="num">{errors.length}</div><div class="lbl">Lỗi</div></div></div>  
+  <div class="stat blue"><div class="ic">◈</div><div><div class="num">{new Set(findings.map(f => f.case)).size}</div><div class="lbl">Loại độ mật</div></div></div>  
+  <div class="stat green"><div class="ic">▣</div><div><div class="num">{new Set(findings.map(f => f.path.split('/').slice(0, -1).join('/'))).size}</div><div class="lbl">Thư mục</div></div></div>  
 </div>  
-<button class="btn" onclick={reload}>[~] TAI LAI</button>  
   
 <div class="card">  
-  <table>  
-    <thead>  
-      <tr><th>PATH</th><th>CASE</th><th>TYPE</th><th>SCORE</th><th>RULES</th><th>SIZE</th><th>MODIFIED</th><th>SHA256</th></tr>  
-    </thead>  
-    <tbody>  
-      {#each data.findings as f}  
-        <tr>  
-          <td class="path" title="Click de mo file" onclick={() => openFile(f.path)}>{f.path}</td>  
-          <td><span class="badge" class:r={f.case === 'TUYET_MAT'} class:y={f.case === 'TOI_MAT' || f.case === 'MAT'}>{f.case}</span></td>  
-          <td>{f.marker_type}</td>  
-          <td class="num">{f.score}</td>  
-          <td class="dim">{f.matched_rules}</td>  
-          <td class="num dim">{fmtSize(f.size)}</td>  
-          <td class="dim">{fmtTime(f.mod_time)}</td>  
-          <td class="dim sha">{(f.sha256 || '').slice(0, 10)}…</td>  
-        </tr>  
-      {/each}  
-      {#if !data.findings?.length}  
-        <tr><td colspan="8" class="empty">-- KHONG CO FINDING --</td></tr>  
-      {/if}  
-    </tbody>  
-  </table>  
+  <div class="card-head">  
+    <h3>Phát hiện</h3>  
+    <div class="actions">  
+      <input class="search" placeholder="Lọc theo đường dẫn..." bind:value={filter} />  
+      <button class="btn ghost" onclick={load}>Tải lại</button>  
+    </div>  
+  </div>  
+  {#if filtered.length === 0}  
+    <p class="empty">Không có phát hiện nào.</p>  
+  {:else}  
+    <div class="tbl">  
+      <table>  
+        <thead>  
+          <tr><th>Đường dẫn</th><th>Độ mật</th><th>Loại</th><th>Điểm</th><th>Quy tắc</th><th>Dung lượng</th><th>Ngày sửa</th><th>SHA256</th></tr>  
+        </thead>  
+        <tbody>  
+          {#each filtered as f}  
+            <tr>  
+              <td class="path"><a href={"#"} title="Mở file" onclick={(e) => { e.preventDefault(); OpenPath(f.path) }}>{f.path}</a></td>  
+              <td><span class="badge {f.case === 'TUYET_MAT' ? 'r' : f.case === 'NGHI_NGO' ? 'n' : 'y'}">{caseLabel(f.case)}</span></td>  
+              <td><span class="badge {f.marker_type === 'stamp' ? 'p' : 'b'}">{typeLabel(f.marker_type)}</span></td>  
+              <td class="score">{f.score}</td>  
+              <td class="mono">{f.matched_rules}</td>  
+              <td class="mono">{fmtSize(f.size)}</td>  
+              <td class="mono">{fmtTime(f.mod_time)}</td>  
+              <td class="mono muted">{(f.sha256 || '').slice(0, 12)}…</td>  
+            </tr>  
+          {/each}  
+        </tbody>  
+      </table>  
+    </div>  
+  {/if}  
 </div>  
   
-{#if data.errors?.length}  
-  <div class="sec">&gt; LOI ({data.errors.length})</div>  
-  <div class="card">  
-    <table>  
-      <thead><tr><th>PATH</th><th>CODE</th></tr></thead>  
-      <tbody>  
-        {#each data.errors as e}  
-          <tr>  
-            <td class="path" onclick={() => openFile(e.path)}>{e.path}</td>  
-            <td class="err">{e.code}</td>  
-          </tr>  
-        {/each}  
-      </tbody>  
-    </table>  
+{#if errors.length > 0}  
+  <div class="card err-card">  
+    <h3>Lỗi ({errors.length})</h3>  
+    <div class="tbl">  
+      <table>  
+        <thead><tr><th>Đường dẫn</th><th>Mã lỗi</th></tr></thead>  
+        <tbody>  
+          {#each errors as e}  
+            <tr>  
+              <td class="path"><a href={"#"} onclick={(ev) => { ev.preventDefault(); OpenPath(e.path) }}>{e.path}</a></td>  
+              <td><span class="badge o">{e.code}</span></td>  
+            </tr>  
+          {/each}  
+        </tbody>  
+      </table>  
+    </div>  
   </div>  
 {/if}  
   
 <style>  
-  .verdict {  
-    padding: 14px; text-align: center; font-size: 22px; font-weight: 900;
-    letter-spacing: 4px; border: 3px solid; margin-bottom: 14px;
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }  
+  .stat {  
+    background: var(--card); border: 1px solid var(--card-border);  
+    border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow);  
+    display: flex; align-items: center; gap: 14px;  
   }  
-  .verdict.VI_PHAM { color: var(--red); border-color: var(--red); background: rgba(214, 69, 51, 0.12); }
-  .verdict.NGHI_NGO { color: var(--khaki); border-color: var(--khaki); background: rgba(201, 180, 88, 0.1); }
-  .verdict.SACH { color: var(--green); border-color: var(--green); background: rgba(143, 181, 115, 0.1); }
-  .btn { background: transparent; border: 1px solid var(--card-border); color: var(--khaki); padding: 6px 14px; margin-bottom: 12px; }
-  .sec { color: var(--khaki); font-weight: 700; margin: 16px 0 8px; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }  
+  .stat .ic {  
+    width: 42px; height: 42px; border-radius: 11px; flex-shrink: 0;  
+    display: flex; align-items: center; justify-content: center;  
+    font-size: 18px; font-weight: 800;  
+  }  
+  .stat .num { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }  
+  .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }  
+  .stat.red .ic { background: var(--red-soft); color: var(--red); }  
+  .stat.amber .ic { background: var(--amber-soft); color: var(--amber); }  
+  .stat.blue .ic { background: var(--accent-soft); color: var(--accent); }  
+  .stat.green .ic { background: var(--green-soft); color: var(--green); }  
+  
+  .card { margin-bottom: 16px; }  
+  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; }  
+  .card-head h3 { margin: 0; font-size: 15px; font-weight: 700; }  
+  .actions { display: flex; gap: 8px; align-items: center; }  
+  .search { width: 240px; }  
+  .btn.ghost {  
+    background: #f1f4f9; color: var(--ink); font-size: 12px;  
+    font-weight: 600; padding: 9px 14px; border: 1px solid var(--card-border);  
+  }  
+  .btn.ghost:hover { background: #e8ecf3; }  
+  
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }  
   th {  
-    text-align: left; padding: 8px; color: var(--khaki);
-    border-bottom: 2px solid var(--khaki); letter-spacing: 1px; font-size: 11px;
+    text-align: left; padding: 10px 12px; color: var(--muted);  
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;  
+    border-bottom: 1px solid var(--card-border); background: #f8fafc;  
   }  
-  td { padding: 7px 8px; border-bottom: 1px solid var(--card-border); vertical-align: top; }
-  tr:hover td { background: rgba(201, 180, 88, 0.06); }
-  .path { color: var(--ink); word-break: break-all; cursor: pointer; }  
-  .path:hover { color: var(--khaki); text-decoration: underline; }
-  .num { text-align: right; }  
-  .dim { color: var(--muted); }  
-  .sha { font-size: 11px; }  
-  .err { color: var(--red); }  
-  .empty { text-align: center; color: var(--muted); padding: 20px; }  
-  .badge { border: 1px solid; padding: 1px 6px; font-size: 10px; letter-spacing: 1px; color: var(--muted); }
-  .badge.r { border-color: var(--red); color: var(--red); font-weight: 700; }  
-  .badge.y { border-color: var(--khaki); color: var(--khaki); }
+  th:first-child { border-radius: 10px 0 0 0; }  
+  th:last-child { border-radius: 0 10px 0 0; }  
+  td { padding: 10px 12px; border-bottom: 1px solid #f1f4f9; }  
+  tr:last-child td { border-bottom: 0; }  
+  tr:hover td { background: #f8fafc; }  
+  .path { font-family: ui-monospace, monospace; font-size: 12px; color: var(--accent); cursor: pointer; word-break: break-all; }  
+  .path:hover { text-decoration: underline; }  
+  .num { font-variant-numeric: tabular-nums; }  
+  .muted { color: var(--muted); font-size: 12px; }  
+  
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }  
+  .badge.r { background: var(--red-soft); color: var(--red); }  
+  .badge.y { background: var(--amber-soft); color: var(--amber); }  
+  .badge.n { background: #f1f4f9; color: var(--muted); }  
+  .badge.b { background: var(--accent-soft); color: var(--accent); }  
+  .badge.p { background: var(--violet-soft); color: var(--violet); }  
+  .badge.o { background: var(--amber-soft); color: var(--amber); }  
 </style>  
