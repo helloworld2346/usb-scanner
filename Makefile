@@ -3,15 +3,11 @@ WIN_BINARY  := scanner.exe
 BUILD_DIR   := build/bin  
 export CGO_ENABLED=0  
   
-.PHONY: dev air build-win build-mac test tidy clean tools  
+.PHONY: dev build-win build-mac test tidy clean tools  
   
 ## dev: chạy wails dev (hot reload frontend + backend)  
 dev:  
 	wails dev  
-  
-## air: chạy air reload Go backend (headless/dev internal logic)  
-air:  
-	air  
   
 ## build-win: cross-build Windows amd64 -> build/bin/scanner.exe  
 build-win:  

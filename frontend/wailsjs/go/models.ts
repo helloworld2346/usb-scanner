@@ -141,3 +141,36 @@ export namespace drive {
 
 }
 
+export namespace rules {
+	
+	export class Rule {
+	    id: string;
+	    pattern: string;
+	    is_regex: boolean;
+	    type: string;
+	    case_sensitive: boolean;
+	    score: number;
+	    case: string;
+	    requires: string;
+	    exclude?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Rule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.pattern = source["pattern"];
+	        this.is_regex = source["is_regex"];
+	        this.type = source["type"];
+	        this.case_sensitive = source["case_sensitive"];
+	        this.score = source["score"];
+	        this.case = source["case"];
+	        this.requires = source["requires"];
+	        this.exclude = source["exclude"];
+	    }
+	}
+
+}
+

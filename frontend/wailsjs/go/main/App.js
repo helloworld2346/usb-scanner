@@ -26,6 +26,10 @@ export function ListReports() {
   return window['go']['main']['App']['ListReports']();
 }
 
+export function ListRules() {
+  return window['go']['main']['App']['ListRules']();
+}
+
 export function OpenPath(arg1) {
   return window['go']['main']['App']['OpenPath'](arg1);
 }

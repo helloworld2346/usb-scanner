@@ -167,6 +167,15 @@ func (a *App) GetResults() map[string]any {
 	}
 }
 
+// ListRules trả danh sách rule đang active cho tab Quy tắc.
+func (a *App) ListRules() ([]rules.Rule, error) {
+	lib, err := rules.Load(a.cfg.Rules.Dir, rulesEmbed, a.cfg.Rules.Case)
+	if err != nil {
+		return nil, err
+	}
+	return lib.All(), nil
+}
+
 // ListReports liệt kê scan_report_* trong scanner/ cho tab Lịch sử.
 func (a *App) ListReports() []string {
 	dir := config.OutputDir(a.cfg.ExeDir, a.cfg.Report.OutputDir)

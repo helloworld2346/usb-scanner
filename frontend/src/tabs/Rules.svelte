@@ -1,44 +1,30 @@
 <script>  
   import { onMount } from 'svelte'  
+  import { ListRules } from '../../wailsjs/go/main/App'  
   
-  let rules = []  
-  let testText = ''  
-  let testResults = []  
+  let rules = $state([])  
+  let testText = $state('')  
   
   onMount(async () => {  
-    // đọc rules/default.json qua fetch từ embedded assets hoặc binding sau này;  
-    // tạm fetch file tĩnh  
     try {  
-      const res = await fetch('/rules/default.json')  
-      const data = await res.json()  
-      rules = data.rules || []  
+      rules = (await ListRules()) || []  
     } catch { rules = [] }  
   })  
   
   function testRule(r) {  
     if (!testText) return false  
     try {  
-      const pattern = r.is_regex
-        ? r.pattern
-        : r.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const re = new RegExp(pattern, `${r.case_sensitive ? '' : 'i'}g`)
-      const textRunes = Array.from(testText)
-      for (const match of testText.matchAll(re)) {
-        const start = Array.from(testText.slice(0, match.index)).length
-        const end = start + Array.from(match[0]).length
-        const snippet = textRunes.slice(Math.max(0, start - 30), end + 30).join('')
-        const excluded = (r.exclude || []).some((term) =>
-          r.case_sensitive
-            ? snippet.includes(term)
-            : snippet.toLowerCase().includes(term.toLowerCase())
-        )
-        if (!excluded) return true
-      }
-      return false
+      if (r.is_regex) {  
+        const re = new RegExp(r.pattern, r.case_sensitive ? '' : 'i')  
+        return re.test(testText)  
+      }  
+      const hay = r.case_sensitive ? testText : testText.toLowerCase()  
+      const needle = r.case_sensitive ? r.pattern : r.pattern.toLowerCase()  
+      return hay.includes(needle)  
     } catch { return false }  
   }  
   
-  $: testResults = testText ? rules.filter(testRule).map(r => r.id) : []  
+  let testResults = $derived(testText ? rules.filter(testRule).map(r => r.id) : [])  
 </script>  
   
 <h2>Rules</h2>  

@@ -206,3 +206,98 @@
     </div>  
   </div>  
 {/if}  
+
+<style>  
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }  
+  .stat {  
+    background: var(--card); border: 1px solid var(--card-border);  
+    border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow);  
+    display: flex; align-items: center; gap: 14px;  
+  }  
+  .stat .ic {  
+    width: 42px; height: 42px; border-radius: 11px; flex-shrink: 0;  
+    display: flex; align-items: center; justify-content: center;  
+    font-size: 18px; font-weight: 800;  
+  }  
+  .stat .num { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }  
+  .stat .num .dim { font-size: 13px; color: var(--muted); font-weight: 600; }  
+  .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }  
+  .stat.blue .ic { background: var(--accent-soft); color: var(--accent); }  
+  .stat.violet .ic { background: var(--violet-soft); color: var(--violet); }  
+  .stat.amber .ic { background: var(--amber-soft); color: var(--amber); }  
+  .stat.green .ic { background: var(--green-soft); color: var(--green); }  
+  
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }  
+  .drv { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; cursor: pointer; font-size: 13px; }  
+  .drv:hover { background: #f8fafc; }  
+  .drv input { accent-color: var(--accent); width: 15px; height: 15px; }  
+  .pick {  
+    width: 100%; padding: 10px; margin-top: 6px;  
+    background: var(--accent-soft); color: var(--accent);  
+    font-size: 13px; font-weight: 600;  
+  }  
+  .pick:hover { background: #e2e5ff; }  
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }  
+  .chip {  
+    display: inline-flex; align-items: center; gap: 6px;  
+    background: #f1f4f9; border: 1px solid var(--card-border);  
+    border-radius: 999px; padding: 4px 10px; font-size: 12px;  
+  }  
+  .chip button { background: none; color: var(--muted); font-size: 13px; padding: 0; }  
+  .chip button:hover { color: var(--red); }  
+  .muted { color: var(--muted); font-size: 12px; }  
+  .mono { font-family: ui-monospace, monospace; font-size: 12px; }  
+  
+  .bar { height: 8px; background: #eef1f6; border-radius: 99px; margin-top: 18px; overflow: hidden; }  
+  .fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--violet)); border-radius: 99px; transition: width 0.3s; }  
+  .barlbl { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 8px 0 14px; }  
+  
+  .primary {  
+    width: 100%; padding: 13px; background: var(--accent); color: #fff;  
+    font-size: 15px; font-weight: 700; box-shadow: 0 4px 12px rgba(79,70,229,0.3);  
+  }  
+  .primary:hover:not(:disabled) { background: #4338ca; }  
+  .primary:disabled { background: #d0d5dd; box-shadow: none; cursor: not-allowed; }  
+  .danger {  
+    width: 100%; padding: 13px; background: var(--red-soft); color: var(--red);  
+    font-size: 15px; font-weight: 700; border: 1px solid #fecdca;  
+  }  
+  .danger:hover { background: #fddcda; }  
+  
+  /* ---- styles cho phần kết quả (từ Results.svelte) ---- */  
+  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }  
+  .card-head h3 { font-size: 14px; font-weight: 700; }  
+  .actions { display: flex; gap: 8px; align-items: center; }  
+  .search {  
+    padding: 8px 12px; border: 1px solid var(--card-border); border-radius: 9px;  
+    font-size: 13px; width: 220px; background: #fff;  
+  }  
+  .btn.ghost {  
+    padding: 8px 14px; background: #f1f4f9; border: 1px solid var(--card-border);  
+    border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;  
+  }  
+  .btn.ghost:hover { background: #e8ecf3; }  
+  .tbl { overflow-x: auto; }  
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }  
+  th {  
+    text-align: left; padding: 8px 10px; color: var(--muted);  
+    font-weight: 600; border-bottom: 1px solid var(--card-border); white-space: nowrap;  
+  }  
+  td { padding: 8px 10px; border-bottom: 1px solid #f1f4f9; vertical-align: top; }  
+  td.path { max-width: 320px; word-break: break-all; }  
+  td.path a { color: var(--accent); text-decoration: none; }  
+  td.path a:hover { text-decoration: underline; }  
+  td.score { font-weight: 700; font-variant-numeric: tabular-nums; }  
+  .badge {  
+    display: inline-block; padding: 2px 8px; border-radius: 999px;  
+    font-size: 11px; font-weight: 700; white-space: nowrap;  
+  }  
+  .badge.r { background: var(--red-soft); color: var(--red); }  
+  .badge.y { background: var(--amber-soft); color: var(--amber); }  
+  .badge.n { background: #fff7ed; color: #c2410c; }  
+  .badge.b { background: var(--accent-soft); color: var(--accent); }  
+  .badge.p { background: var(--violet-soft); color: var(--violet); }  
+  .badge.o { background: #f1f4f9; color: var(--muted); }  
+  .empty { padding: 18px 0; text-align: center; }  
+  .err-card h3 { font-size: 14px; font-weight: 700; margin-bottom: 10px; }  
+</style>  

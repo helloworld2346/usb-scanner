@@ -272,3 +272,12 @@ func (l *Library) Match(text string, src Source, minScore, headerBoost int) Matc
 	}
 	return res
 }
+
+func (l *Library) All() []Rule {
+	out := make([]Rule, 0, len(l.patByID))
+	for _, r := range l.patByID {
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
