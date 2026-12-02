@@ -1,6 +1,5 @@
 <script>  
   import Scan from './tabs/Scan.svelte'  
-  import Results from './tabs/Results.svelte'  
   import Rules from './tabs/Rules.svelte'  
   import History from './tabs/History.svelte'  
   import logo from './assets/logo.png'  
@@ -8,7 +7,6 @@
   let tab = $state('scan')  
   const tabs = [  
     { id: 'scan', label: 'Quét' },  
-    { id: 'results', label: 'Kết quả' },  
     { id: 'rules', label: 'Quy tắc' },  
     { id: 'history', label: 'Lịch sử' },  
   ]  
@@ -31,11 +29,10 @@
   </header>  
   
   <main>  
-    {#if tab === 'scan'}<Scan ondone={() => (tab = 'results')} />  
-    {:else if tab === 'results'}<Results />  
-    {:else if tab === 'rules'}<Rules />  
-    {:else}<History />{/if}  
-  </main>  
+  {#if tab === 'scan'}<Scan />  
+  {:else if tab === 'rules'}<Rules />  
+  {:else}<History />{/if}  
+</main>  
 </div>  
   
 <style>  

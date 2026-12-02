@@ -1,6 +1,6 @@
 <script>  
   import { onMount } from 'svelte'  
-  import { ListDrives, DeepAvailable, StartScan, CancelScan, PickDirectory } from '../../wailsjs/go/main/App'  
+  import { ListDrives, DeepAvailable, StartScan, CancelScan, PickDirectory, GetResults, OpenPath } from '../../wailsjs/go/main/App'  
   import { EventsOn } from '../../wailsjs/runtime/runtime'  
   
   let { ondone } = $props()  
@@ -10,9 +10,14 @@
   let deepOk = $state(false)  
   let scanning = $state(false)  
   let progress = $state({ total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0 })  
-  let elapsed = $state(0)      // giây  
+  let elapsed = $state(0)  
   let lastDuration = $state(null)  
   let timer = null  
+  
+  // ---- kết quả (gộp từ Results.svelte) ----  
+  let findings = $state([])  
+  let errors = $state([])  
+  let filter = $state('')  
   
   let pct = $derived.by(() => {  
     const deepTotal = progress.deep_total || 0  
@@ -20,23 +25,53 @@
     const done = progress.scanned + (deepTotal - progress.deep_queue)  
     return work ? Math.min(100, Math.round((done / work) * 100)) : 0  
   })  
-
+  
   let driveLabels = $derived(Object.fromEntries(drives.map(d => [d.path, d.label])))  
-
+  
+  let filtered = $derived(  
+    filter  
+      ? findings.filter(f => f.path.toLowerCase().includes(filter.toLowerCase()))  
+      : findings  
+  )  
+  
   function fmtDur(s) {  
     if (s == null) return '-'  
     const m = Math.floor(s / 60), r = Math.floor(s % 60)  
     return m ? `${m} phút ${r} giây` : `${r} giây`  
   }  
+  function fmtSize(b) {  
+    if (b == null) return '-'  
+    if (b < 1024) return b + ' B'  
+    if (b < 1048576) return (b / 1024).toFixed(1) + ' KB'  
+    return (b / 1048576).toFixed(1) + ' MB'  
+  }  
+  function fmtTime(t) {  
+    if (!t) return '-'  
+    return new Date(t * 1000).toLocaleString('vi-VN')  
+  }  
+  function caseLabel(c) {  
+    return { TUYET_MAT: 'TUYỆT MẬT', TOI_MAT: 'TỐI MẬT', MAT: 'MẬT', NGHI_NGO: 'NGHI NGỜ' }[c] || c  
+  }  
+  function typeLabel(t) {  
+    return t === 'stamp' ? 'Con dấu' : 'Văn bản'  
+  }  
+  
+  async function loadResults() {  
+    const r = await GetResults()  
+    findings = r.findings || []  
+    errors = r.errors || []  
+  }  
   
   onMount(async () => {  
     drives = (await ListDrives()) || []  
     deepOk = await DeepAvailable()  
+    loadResults()  
     EventsOn('scan:progress', p => (progress = p))  
     EventsOn('scan:done', () => {  
       scanning = false  
       clearInterval(timer)  
       lastDuration = elapsed  
+      loadResults()          // reload kết quả ngay trong tab  
       ondone?.()  
     })  
   })  
@@ -69,7 +104,7 @@
   <div class="stat violet"><div class="ic">!</div><div><div class="num">{progress.findings}</div><div class="lbl">Phát hiện</div></div></div>  
   <div class="stat amber"><div class="ic">◔</div><div><div class="num">{progress.deep_queue}</div><div class="lbl">Hàng chờ sâu</div></div></div>  
   <div class="stat green"><div class="ic">◷</div><div><div class="num">{fmtDur(scanning || elapsed ? elapsed : lastDuration)}</div><div class="lbl">Thời gian</div></div></div>  
-</div>   
+</div>  
   
 <div class="bar"><div class="fill" style="width:{pct}%"></div></div>  
 <div class="barlbl">{pct}% · {progress.scanned}/{progress.total} tệp · quét sâu còn {progress.deep_queue}</div>  
@@ -77,17 +112,17 @@
 <div class="card">  
   <div class="cols">  
     <div>  
-  <p class="lbl">Ổ đĩa</p>  
-  {#each drives as d}  
-    <label class="drv">  
-      <input type="checkbox" checked={selected.includes(d.path)} onchange={() => toggleDrive(d.path)} />  
-      <span class="mono">{driveLabels[s] ? `${s} (${driveLabels[s]})` : s}</span>  
-      {#if d.label}<span class="muted">{d.label}</span>{/if}  
-    </label>  
-  {:else}  
-    <p class="muted">Không phát hiện ổ đĩa nào</p>  
-  {/each}  
-</div>   
+      <p class="lbl">Ổ đĩa</p>  
+      {#each drives as d}  
+        <label class="drv">  
+          <input type="checkbox" checked={selected.includes(d.path)} onchange={() => toggleDrive(d.path)} />  
+          <span class="mono">{d.path}</span>  
+          {#if d.label}<span class="muted">{d.label}</span>{/if}  
+        </label>  
+      {:else}  
+        <p class="muted">Không phát hiện ổ đĩa nào</p>  
+      {/each}  
+    </div>  
     <div>  
       <p class="lbl">Thư mục</p>  
       <button class="pick" onclick={pickDir}>+ Chọn thư mục…</button>  
@@ -117,60 +152,57 @@
   </div>  
 </div>  
   
-<style>  
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }  
-  .stat {  
-    background: var(--card); border: 1px solid var(--card-border);  
-    border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow);  
-    display: flex; align-items: center; gap: 14px;  
-  }  
-  .stat .ic {  
-    width: 42px; height: 42px; border-radius: 11px; flex-shrink: 0;  
-    display: flex; align-items: center; justify-content: center;  
-    font-size: 18px; font-weight: 800;  
-  }  
-  .stat .num { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }  
-  .stat .num .dim { font-size: 13px; color: var(--muted); font-weight: 600; }  
-  .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }  
-  .stat.blue .ic { background: var(--accent-soft); color: var(--accent); }  
-  .stat.violet .ic { background: var(--violet-soft); color: var(--violet); }  
-  .stat.amber .ic { background: var(--amber-soft); color: var(--amber); }  
-  .stat.green .ic { background: var(--green-soft); color: var(--green); }  
+<!-- ===== Kết quả (gộp từ Results.svelte) ===== -->  
+<div class="card">  
+  <div class="card-head">  
+    <h3>Phát hiện ({findings.length})</h3>  
+    <div class="actions">  
+      <input class="search" placeholder="Lọc theo đường dẫn..." bind:value={filter} />  
+      <button class="btn ghost" onclick={loadResults}>Tải lại</button>  
+    </div>  
+  </div>  
+  {#if filtered.length === 0}  
+    <p class="empty muted">Không có phát hiện nào.</p>  
+  {:else}  
+    <div class="tbl">  
+      <table>  
+        <thead>  
+          <tr><th>Đường dẫn</th><th>Độ mật</th><th>Loại</th><th>Điểm</th><th>Quy tắc</th><th>Dung lượng</th><th>Ngày sửa</th><th>SHA256</th></tr>  
+        </thead>  
+        <tbody>  
+          {#each filtered as f}  
+            <tr>  
+              <td class="path"><a href={"#"} title="Mở file" onclick={(e) => { e.preventDefault(); OpenPath(f.path) }}>{f.path}</a></td>  
+              <td><span class="badge {f.case === 'TUYET_MAT' ? 'r' : f.case === 'NGHI_NGO' ? 'n' : 'y'}">{caseLabel(f.case)}</span></td>  
+              <td><span class="badge {f.marker_type === 'stamp' ? 'p' : 'b'}">{typeLabel(f.marker_type)}</span></td>  
+              <td class="score">{f.score}</td>  
+              <td class="mono">{f.matched_rules}</td>  
+              <td class="mono">{fmtSize(f.size)}</td>  
+              <td class="mono">{fmtTime(f.mod_time)}</td>  
+              <td class="mono muted">{(f.sha256 || '').slice(0, 12)}…</td>  
+            </tr>  
+          {/each}  
+        </tbody>  
+      </table>  
+    </div>  
+  {/if}  
+</div>  
   
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }  
-  .drv { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; cursor: pointer; font-size: 13px; }  
-  .drv:hover { background: #f8fafc; }  
-  .drv input { accent-color: var(--accent); width: 15px; height: 15px; }  
-  .pick {  
-    width: 100%; padding: 10px; margin-top: 6px;  
-    background: var(--accent-soft); color: var(--accent);  
-    font-size: 13px; font-weight: 600;  
-  }  
-  .pick:hover { background: #e2e5ff; }  
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }  
-  .chip {  
-    display: inline-flex; align-items: center; gap: 6px;  
-    background: #f1f4f9; border: 1px solid var(--card-border);  
-    border-radius: 999px; padding: 4px 10px; font-size: 12px;  
-  }  
-  .chip button { background: none; color: var(--muted); font-size: 13px; padding: 0; }  
-  .chip button:hover { color: var(--red); }  
-  .muted { color: var(--muted); font-size: 12px; }  
-  .mono { font-family: ui-monospace, monospace; font-size: 12px; }  
-  
-  .bar { height: 8px; background: #eef1f6; border-radius: 99px; margin-top: 18px; overflow: hidden; }  
-  .fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--violet)); border-radius: 99px; transition: width 0.3s; }  
-  .barlbl { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 8px 0 14px; }  
-  
-  .primary {  
-    width: 100%; padding: 13px; background: var(--accent); color: #fff;  
-    font-size: 15px; font-weight: 700; box-shadow: 0 4px 12px rgba(79,70,229,0.3);  
-  }  
-  .primary:hover:not(:disabled) { background: #4338ca; }  
-  .primary:disabled { background: #d0d5dd; box-shadow: none; cursor: not-allowed; }  
-  .danger {  
-    width: 100%; padding: 13px; background: var(--red-soft); color: var(--red);  
-    font-size: 15px; font-weight: 700; border: 1px solid #fecdca;  
-  }  
-  .danger:hover { background: #fddcda; }  
-</style>  
+{#if errors.length > 0}  
+  <div class="card err-card">  
+    <h3>Lỗi ({errors.length})</h3>  
+    <div class="tbl">  
+      <table>  
+        <thead><tr><th>Đường dẫn</th><th>Mã lỗi</th></tr></thead>  
+        <tbody>  
+          {#each errors as e}  
+            <tr>  
+              <td class="path"><a href={"#"} onclick={(ev) => { ev.preventDefault(); OpenPath(e.path) }}>{e.path}</a></td>  
+              <td><span class="badge o">{e.code}</span></td>  
+            </tr>  
+          {/each}  
+        </tbody>  
+      </table>  
+    </div>  
+  </div>  
+{/if}  
