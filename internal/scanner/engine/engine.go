@@ -24,14 +24,16 @@ import (
 
 // Finding 1 file có marker.
 type Finding struct {
-	Path         string `json:"path"`
-	Case         string `json:"case"`
-	MarkerType   string `json:"marker_type"`
-	Score        int    `json:"score"`
-	MatchedRules string `json:"matched_rules"`
-	SHA256       string `json:"sha256"`
-	Size         int64  `json:"size"`
-	ModTime      int64  `json:"mod_time"` // unix
+	Path            string   `json:"path"`
+	Case            string   `json:"case"`
+	MarkerType      string   `json:"marker_type"`
+	Score           int      `json:"score"`
+	MatchedRules    string   `json:"matched_rules"`
+	MatchedPatterns []string `json:"matched_patterns,omitempty"`
+	Snippets        []string `json:"snippets,omitempty"`
+	SHA256          string   `json:"sha256"`
+	Size            int64    `json:"size"`
+	ModTime         int64    `json:"mod_time"` // unix
 }
 
 // ScanError lỗi per-file (log path + error code, không log nội dung).
@@ -55,14 +57,14 @@ type Engine struct {
 	lib      *rules.Library
 	minScore int
 
-	sem      chan struct{} // worker pool phase 1
-	findings []Finding
-	errs     []ScanError
-	mu       sync.Mutex
-	scanned  atomic.Int64
-	deepQ    atomic.Int64
+	sem       chan struct{} // worker pool phase 1
+	findings  []Finding
+	errs      []ScanError
+	mu        sync.Mutex
+	scanned   atomic.Int64
+	deepQ     atomic.Int64
 	deepTotal atomic.Int64
-	total    int
+	total     int
 }
 
 func New(cfg *config.Config, lib *rules.Library) *Engine {
@@ -166,13 +168,15 @@ func (e *Engine) scanOne(ctx context.Context, fi fsutil.FileInfo, jobs chan<- fs
 	res := e.lib.Match(text, rules.SrcText, e.minScore, e.cfg.Scan.HeaderBoost)
 	if res.Score >= e.minScore && len(res.MatchedIDs) > 0 {
 		e.addFinding(Finding{
-			Path:         fi.Path,
-			Case:         res.MaxCase.String(),
-			MarkerType:   res.MarkerType,
-			Score:        res.Score,
-			MatchedRules: joinIDs(res.MatchedIDs),
-			Size:         fi.Size,
-			ModTime:      fi.ModTime,
+			Path:            fi.Path,
+			Case:            res.MaxCase.String(),
+			MarkerType:      res.MarkerType,
+			Score:           res.Score,
+			MatchedRules:    joinIDs(res.MatchedIDs),
+			MatchedPatterns: res.MatchedPatterns,
+			Snippets:        res.Snippets,
+			Size:            fi.Size,
+			ModTime:         fi.ModTime,
 		})
 	}
 }
@@ -246,11 +250,15 @@ func (e *Engine) deepScan(ctx context.Context, fi fsutil.FileInfo) {
 		res := e.lib.Match(t.Text, src, e.minScore, e.cfg.Scan.HeaderBoost)
 		if res.Score >= e.minScore && len(res.MatchedIDs) > 0 {
 			e.addFinding(Finding{
-				Path:         fi.Path,
-				Case:         res.MaxCase.String(),
-				MarkerType:   res.MarkerType,
-				Score:        res.Score,
-				MatchedRules: joinIDs(res.MatchedIDs),
+				Path:            fi.Path,
+				Case:            res.MaxCase.String(),
+				MarkerType:      res.MarkerType,
+				Score:           res.Score,
+				MatchedRules:    joinIDs(res.MatchedIDs),
+				MatchedPatterns: res.MatchedPatterns,
+				Snippets:        res.Snippets,
+				Size:            fi.Size,
+				ModTime:         fi.ModTime,
 			})
 			return // 1 finding per file đủ
 		}

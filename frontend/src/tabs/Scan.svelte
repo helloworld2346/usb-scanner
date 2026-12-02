@@ -20,7 +20,9 @@
     const done = progress.scanned + (deepTotal - progress.deep_queue)  
     return work ? Math.min(100, Math.round((done / work) * 100)) : 0  
   })  
-  
+
+  let driveLabels = $derived(Object.fromEntries(drives.map(d => [d.path, d.label])))  
+
   function fmtDur(s) {  
     if (s == null) return '-'  
     const m = Math.floor(s / 60), r = Math.floor(s % 60)  
@@ -75,16 +77,17 @@
 <div class="card">  
   <div class="cols">  
     <div>  
-      <p class="lbl">Ổ đĩa</p>  
-      {#each drives as d}  
-        <label class="drv">  
-          <input type="checkbox" checked={selected.includes(d)} onchange={() => toggleDrive(d)} />  
-          <span class="mono">{d}</span>  
-        </label>  
-      {:else}  
-        <p class="muted">Không phát hiện ổ đĩa nào</p>  
-      {/each}  
-    </div>  
+  <p class="lbl">Ổ đĩa</p>  
+  {#each drives as d}  
+    <label class="drv">  
+      <input type="checkbox" checked={selected.includes(d.path)} onchange={() => toggleDrive(d.path)} />  
+      <span class="mono">{driveLabels[s] ? `${s} (${driveLabels[s]})` : s}</span>  
+      {#if d.label}<span class="muted">{d.label}</span>{/if}  
+    </label>  
+  {:else}  
+    <p class="muted">Không phát hiện ổ đĩa nào</p>  
+  {/each}  
+</div>   
     <div>  
       <p class="lbl">Thư mục</p>  
       <button class="pick" onclick={pickDir}>+ Chọn thư mục…</button>  

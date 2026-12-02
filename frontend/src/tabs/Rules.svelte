@@ -18,13 +18,23 @@
   function testRule(r) {  
     if (!testText) return false  
     try {  
-      if (r.is_regex) {  
-        const re = new RegExp(r.pattern, r.case_sensitive ? '' : 'i')  
-        return re.test(testText)  
-      }  
-      const hay = r.case_sensitive ? testText : testText.toLowerCase()  
-      const needle = r.case_sensitive ? r.pattern : r.pattern.toLowerCase()  
-      return hay.includes(needle)  
+      const pattern = r.is_regex
+        ? r.pattern
+        : r.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const re = new RegExp(pattern, `${r.case_sensitive ? '' : 'i'}g`)
+      const textRunes = Array.from(testText)
+      for (const match of testText.matchAll(re)) {
+        const start = Array.from(testText.slice(0, match.index)).length
+        const end = start + Array.from(match[0]).length
+        const snippet = textRunes.slice(Math.max(0, start - 30), end + 30).join('')
+        const excluded = (r.exclude || []).some((term) =>
+          r.case_sensitive
+            ? snippet.includes(term)
+            : snippet.toLowerCase().includes(term.toLowerCase())
+        )
+        if (!excluded) return true
+      }
+      return false
     } catch { return false }  
   }  
   
@@ -40,12 +50,13 @@
 {/if}  
   
 <table>  
-  <thead><tr><th>ID</th><th>Pattern</th><th>Type</th><th>Case</th><th>Score</th><th>Requires</th><th>Hit</th></tr></thead>  
+  <thead><tr><th>ID</th><th>Pattern</th><th>Type</th><th>Case</th><th>Score</th><th>Requires</th><th>Exclude</th><th>Hit</th></tr></thead>
   <tbody>  
     {#each rules as r}  
       <tr class:hit={testResults.includes(r.id)}>  
         <td>{r.id}</td><td class="mono">{r.pattern}</td><td>{r.type}</td>  
-        <td>{r.case}</td><td>{r.score}</td><td>{r.requires || ''}</td>  
+        <td>{r.case}</td><td>{r.score}</td><td>{r.requires || ''}</td>
+        <td>{(r.exclude || []).join(', ')}</td>
         <td>{testResults.includes(r.id) ? '✓' : ''}</td>  
       </tr>  
     {/each}  

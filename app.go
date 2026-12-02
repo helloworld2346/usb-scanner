@@ -46,7 +46,7 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) GetConfig() *config.Config { return a.cfg }
 
 // ListDrives enum ổ đĩa/thư mục root.
-func (a *App) ListDrives() []string { return drive.List() }
+func (a *App) ListDrives() []drive.Drive { return drive.List() }
 
 // DeepAvailable badge trên tab Scan.
 func (a *App) DeepAvailable() bool { return deep.Available() }

@@ -26,7 +26,18 @@
       "type": "text",
       "case_sensitive": true,
       "score": 15,
-      "case": "MAT"
+      "case": "MAT",
+      "exclude": [
+        "BẢO MẬT",
+        "MẬT KHẨU",
+        "MẬT MÃ",
+        "BÍ MẬT",
+        "MẬT ĐỘ",
+        "MẬT ONG",
+        "MẬT DỊCH",
+        "MẬT NGỮ",
+        "MẬT THƯ"
+      ]
     },
 
     {
@@ -57,7 +68,18 @@
       "case_sensitive": true,
       "score": 15,
       "case": "MAT",
-      "requires": "ocr"
+      "requires": "ocr",
+      "exclude": [
+        "BẢO MẬT",
+        "MẬT KHẨU",
+        "MẬT MÃ",
+        "BÍ MẬT",
+        "MẬT ĐỘ",
+        "MẬT ONG",
+        "MẬT DỊCH",
+        "MẬT NGỮ",
+        "MẬT THƯ"
+      ]
     },
 
     {
