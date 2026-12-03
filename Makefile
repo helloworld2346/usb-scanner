@@ -3,7 +3,7 @@ WIN_BINARY  := scanner.exe
 BUILD_DIR   := build/bin  
 export CGO_ENABLED=0  
   
-.PHONY: dev build-win build-mac test tidy clean tools  
+.PHONY: dev build-win build-mac test tidy clean tools release
   
 ## dev: chạy wails dev (hot reload frontend + backend)  
 dev:  
@@ -40,3 +40,9 @@ verify:
 	go vet ./...  
 	GOOS=windows GOARCH=amd64 go build ./internal/...  
 	@echo "Ok bro !!!"  
+
+release:  
+	go build ./...  
+	GOOS=windows GOARCH=amd64 go build ./...  
+	wails build -platform windows/amd64 -clean -o $(WIN_BINARY)  
+	@echo "Done: $(BUILD_DIR)/$(WIN_BINARY)"  

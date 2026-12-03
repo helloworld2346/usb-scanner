@@ -153,20 +153,23 @@ func (e *Engine) scanOne(ctx context.Context, fi fsutil.FileInfo, jobs chan<- fs
 		return
 	}
 	if len(strings.TrimSpace(text)) < e.cfg.Deep.MinTextLen {
-		// BẮT BUỘC deep queue — không opt-in
-		e.deepQ.Add(1)
-		e.deepTotal.Add(1)
-		select {
-		case jobs <- fi:
-		case <-ctx.Done():
-			e.deepQ.Add(-1)
-			e.deepTotal.Add(-1)
+		// chỉ deep scan pdf + ảnh — office ít text không có gì để OCR
+		switch fi.Ext {
+		case "pdf", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif":
+			e.deepQ.Add(1)
+			e.deepTotal.Add(1)
+			select {
+			case jobs <- fi:
+			case <-ctx.Done():
+				e.deepQ.Add(-1)
+				e.deepTotal.Add(-1)
+			}
 		}
 		return
 	}
 
 	res := e.lib.Match(text, rules.SrcText, e.minScore, e.cfg.Scan.HeaderBoost)
-	if res.Score >= e.minScore && len(res.MatchedIDs) > 0 {
+	if res.Score > 0 && res.Score >= e.minScore && len(res.MatchedIDs) > 0 {
 		e.addFinding(Finding{
 			Path:            fi.Path,
 			Case:            res.MaxCase.String(),
@@ -215,6 +218,11 @@ func (e *Engine) DeepWorker(ctx context.Context, jobs <-chan fsutil.FileInfo, wo
 }
 
 func (e *Engine) deepScan(ctx context.Context, fi fsutil.FileInfo) {
+	switch fi.Ext {
+	case "pdf", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif":
+	default:
+		return
+	}
 	outDir := config.OutputDir(e.cfg.ExeDir, e.cfg.Report.OutputDir)
 	opt := deep.Options{
 		TimeoutSec:  e.cfg.Deep.TimeoutSec,
@@ -248,7 +256,7 @@ func (e *Engine) deepScan(ctx context.Context, fi fsutil.FileInfo) {
 			src = rules.SrcRegion
 		}
 		res := e.lib.Match(t.Text, src, e.minScore, e.cfg.Scan.HeaderBoost)
-		if res.Score >= e.minScore && len(res.MatchedIDs) > 0 {
+		if res.Score > 0 && res.Score >= e.minScore && len(res.MatchedIDs) > 0 {
 			e.addFinding(Finding{
 				Path:            fi.Path,
 				Case:            res.MaxCase.String(),

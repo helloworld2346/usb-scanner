@@ -223,6 +223,7 @@ func ocr(ctx context.Context, pngPath string) (string, error) {
 	}
 	defer f.Close()
 	cmd := exec.CommandContext(ctx, binPath("tesseract"), "stdin", "stdout", "-l", "vie")
+	hideConsole(cmd)
 	cmd.Stdin = f
 	var sb strings.Builder
 	cmd.Stdout = &sb
@@ -236,6 +237,7 @@ func ocr(ctx context.Context, pngPath string) (string, error) {
 
 func run(ctx context.Context, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	hideConsole(cmd)
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 	return cmd.Run()

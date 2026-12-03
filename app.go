@@ -36,24 +36,36 @@ func NewApp() *App { return &App{} }
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	logPath := filepath.Join(os.TempDir(), "scanner_debug.log")
-	logFile, _ := os.Create(logPath)
-	defer logFile.Close()
-	log := func(msg string) { logFile.WriteString(msg + "\n") }
+	logFile, err := os.Create(logPath)
+	if err == nil {
+		defer logFile.Close()
+	}
+	log := func(msg string) {
+		if logFile != nil {
+			logFile.WriteString(msg + "\n")
+		}
+	}
 
 	log("startup begin")
-	cfg, err := config.Load("configs/config.yaml")
+
+	// tools giải nén TRƯỚC — không phụ thuộc config
+	if err := deep.EnsureToolsFromBlob(toolsDat); err != nil {
+		log("tools err: " + err.Error())
+	} else {
+		log("tools ok available=" + fmt.Sprint(deep.Available()))
+	}
+
+	cfgPath := filepath.Join(exeDir(), "configs", "config.yaml")
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		cfg, err = config.Parse(defaultConfigYAML)
+	}
 	if err != nil {
 		log("config err: " + err.Error())
 		return
 	}
 	a.cfg = cfg
 	log("config ok exeDir=" + cfg.ExeDir)
-
-	if err := deep.EnsureToolsFromBlob(toolsDat); err != nil {
-		log("tools err: " + err.Error())
-	} else {
-		log("tools ok")
-	}
 }
 
 // outDir report/checkpoint: exe trên USB -> ghi vào máy, không ghi USB.
@@ -230,3 +242,11 @@ func (a *App) OpenPath(path string) error {
 	}
 	return cmd.Start()
 }
+
+func exeDir() string {  
+	exe, err := os.Executable()  
+	if err != nil {  
+		return "."  
+	}  
+	return filepath.Dir(exe)  
+}  

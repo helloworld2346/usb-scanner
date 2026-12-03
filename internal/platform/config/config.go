@@ -121,3 +121,14 @@ func (c *Config) MinScore() int {
 	}
 	return 15
 }
+
+// Parse giống Load nhưng đọc từ []byte thay vì file.
+func Parse(data []byte) (*Config, error) {
+	cfg := &Config{}
+	if err := yaml.Unmarshal(data, cfg); err != nil {
+		return nil, fmt.Errorf("parse config: %w", err)
+	}
+	exe, _ := os.Executable()
+	cfg.ExeDir = filepath.Dir(exe)
+	return cfg, nil
+}
