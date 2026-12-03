@@ -14,7 +14,6 @@
   let lastDuration = $state(null)  
   let timer = null  
   
-  // ---- kết quả (gộp từ Results.svelte) ----  
   let findings = $state([])  
   let errors = $state([])  
   let filter = $state('')  
@@ -26,18 +25,14 @@
     return work ? Math.min(100, Math.round((done / work) * 100)) : 0  
   })  
   
-  let driveLabels = $derived(Object.fromEntries(drives.map(d => [d.path, d.label])))  
-  
   let filtered = $derived(  
-    filter  
-      ? findings.filter(f => f.path.toLowerCase().includes(filter.toLowerCase()))  
-      : findings  
+    filter ? findings.filter(f => f.path.toLowerCase().includes(filter.toLowerCase())) : findings  
   )  
   
   function fmtDur(s) {  
     if (s == null) return '-'  
     const m = Math.floor(s / 60), r = Math.floor(s % 60)  
-    return m ? `${m} phút ${r} giây` : `${r} giây`  
+    return m ? `${m}m ${r}s` : `${r}s`  
   }  
   function fmtSize(b) {  
     if (b == null) return '-'  
@@ -46,15 +41,13 @@
     return (b / 1048576).toFixed(1) + ' MB'  
   }  
   function fmtTime(t) {  
-    if (!t) return '-'  
-    return new Date(t * 1000).toLocaleString('vi-VN')  
+    return t ? new Date(t * 1000).toLocaleString('vi-VN') : '-'  
   }  
   function caseLabel(c) {  
     return { TUYET_MAT: 'TUYỆT MẬT', TOI_MAT: 'TỐI MẬT', MAT: 'MẬT', NGHI_NGO: 'NGHI NGỜ' }[c] || c  
   }  
-  function typeLabel(t) {  
-    return t === 'stamp' ? 'Con dấu' : 'Văn bản'  
-  }  
+  function fileName(p) { return p.split('/').pop() }  
+  function dirName(p) { return p.split('/').slice(0, -1).join('/') }  
   
   async function loadResults() {  
     const r = await GetResults()  
@@ -66,12 +59,16 @@
     drives = (await ListDrives()) || []  
     deepOk = await DeepAvailable()  
     loadResults()  
-    EventsOn('scan:progress', p => (progress = p))  
+    EventsOn('scan:progress', p => {  
+      // reload bảng live khi có finding mới  
+      if ((p.findings || 0) !== findings.length) loadResults()  
+      progress = p  
+    })  
     EventsOn('scan:done', () => {  
       scanning = false  
       clearInterval(timer)  
       lastDuration = elapsed  
-      loadResults()          // reload kết quả ngay trong tab  
+      loadResults()  
       ondone?.()  
     })  
   })  
@@ -88,6 +85,8 @@
     scanning = true  
     elapsed = 0  
     lastDuration = null  
+    findings = []  
+    errors = []  
     progress = { total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0 }  
     timer = setInterval(() => (elapsed += 0.5), 500)  
     await StartScan(selected)  
@@ -99,32 +98,54 @@
   }  
 </script>  
   
+<!-- ===== Stats ===== -->  
 <div class="stats">  
-  <div class="stat blue"><div class="ic">Σ</div><div><div class="num">{progress.scanned}<span class="dim">/{progress.total + (progress.deep_total || 0)}</span></div><div class="lbl">Đã quét</div></div></div>  
-  <div class="stat violet"><div class="ic">!</div><div><div class="num">{progress.findings}</div><div class="lbl">Phát hiện</div></div></div>  
-  <div class="stat amber"><div class="ic">◔</div><div><div class="num">{progress.deep_queue}</div><div class="lbl">Hàng chờ sâu</div></div></div>  
-  <div class="stat green"><div class="ic">◷</div><div><div class="num">{fmtDur(scanning || elapsed ? elapsed : lastDuration)}</div><div class="lbl">Thời gian</div></div></div>  
+  <div class="stat">  
+    <div class="ic blue">Σ</div>  
+    <div><div class="num">{progress.scanned}<span class="dim">/{progress.total + (progress.deep_total || 0)}</span></div><div class="lbl">Đã quét</div></div>  
+  </div>  
+  <div class="stat" class:alert={progress.findings > 0}>  
+    <div class="ic violet">!</div>  
+    <div><div class="num">{progress.findings}</div><div class="lbl">Phát hiện</div></div>  
+  </div>  
+  <div class="stat">  
+    <div class="ic amber">◔</div>  
+    <div><div class="num">{progress.deep_queue}</div><div class="lbl">Hàng chờ sâu</div></div>  
+  </div>  
+  <div class="stat">  
+    <div class="ic green">◷</div>  
+    <div><div class="num">{fmtDur(scanning || elapsed ? elapsed : lastDuration)}</div><div class="lbl">Thời gian</div></div>  
+  </div>  
 </div>  
   
-<div class="bar"><div class="fill" style="width:{pct}%"></div></div>  
-<div class="barlbl">{pct}% · {progress.scanned}/{progress.total} tệp · quét sâu còn {progress.deep_queue}</div>  
+<!-- ===== Progress ===== -->  
+<div class="progress-wrap" class:active={scanning}>  
+  <div class="bar"><div class="fill" style="width:{pct}%"></div></div>  
+  <div class="barlbl">  
+    <span>{pct}% · {progress.scanned}/{progress.total} tệp · quét sâu còn {progress.deep_queue}</span>  
+    {#if scanning}<span class="pulse">● đang quét</span>{/if}  
+  </div>  
+</div>  
   
+<!-- ===== Scan config ===== -->  
 <div class="card">  
   <div class="cols">  
     <div>  
-      <p class="lbl">Ổ đĩa</p>  
-      {#each drives as d}  
-        <label class="drv">  
-          <input type="checkbox" checked={selected.includes(d.path)} onchange={() => toggleDrive(d.path)} />  
-          <span class="mono">{d.path}</span>  
-          {#if d.label}<span class="muted">{d.label}</span>{/if}  
-        </label>  
-      {:else}  
-        <p class="muted">Không phát hiện ổ đĩa nào</p>  
-      {/each}  
+      <p class="sect">Ổ đĩa</p>  
+      <div class="drv-list">  
+        {#each drives as d}  
+          <label class="drv" class:sel={selected.includes(d.path)}>  
+            <input type="checkbox" checked={selected.includes(d.path)} onchange={() => toggleDrive(d.path)} />  
+            <span class="mono">{d.path}</span>  
+            {#if d.label}<span class="tag">{d.label}</span>{/if}  
+          </label>  
+        {:else}  
+          <p class="muted">Không phát hiện ổ đĩa nào</p>  
+        {/each}  
+      </div>  
     </div>  
     <div>  
-      <p class="lbl">Thư mục</p>  
+      <p class="sect">Thư mục</p>  
       <button class="pick" onclick={pickDir}>+ Chọn thư mục…</button>  
       <p class="muted small">  
         Quét sâu (OCR): <b class:ok={deepOk} class:bad={!deepOk}>{deepOk ? 'sẵn sàng' : 'thiếu công cụ'}</b>  
@@ -152,34 +173,39 @@
   </div>  
 </div>  
   
-<!-- ===== Kết quả (gộp từ Results.svelte) ===== -->  
+<!-- ===== Findings ===== -->  
 <div class="card">  
   <div class="card-head">  
-    <h3>Phát hiện ({findings.length})</h3>  
+    <h3>Phát hiện <span class="count" class:has={findings.length}>{findings.length}</span></h3>  
     <div class="actions">  
-      <input class="search" placeholder="Lọc theo đường dẫn..." bind:value={filter} />  
-      <button class="btn ghost" onclick={loadResults}>Tải lại</button>  
+      <input class="search" placeholder="Lọc theo đường dẫn…" bind:value={filter} />  
+      <button class="ghost" onclick={loadResults}>Tải lại</button>  
     </div>  
   </div>  
+  
   {#if filtered.length === 0}  
-    <p class="empty muted">Không có phát hiện nào.</p>  
+    <p class="empty muted">{scanning ? 'Đang quét — phát hiện sẽ hiện ngay khi có…' : 'Không có phát hiện nào.'}</p>  
   {:else}  
     <div class="tbl">  
       <table>  
         <thead>  
-          <tr><th>Đường dẫn</th><th>Độ mật</th><th>Loại</th><th>Điểm</th><th>Quy tắc</th><th>Dung lượng</th><th>Ngày sửa</th><th>SHA256</th></tr>  
+          <tr><th>Tệp</th><th>Độ mật</th><th>Loại</th><th>Điểm</th><th>Quy tắc</th><th>Dung lượng</th><th>Ngày sửa</th></tr>  
         </thead>  
         <tbody>  
           {#each filtered as f}  
             <tr>  
-              <td class="path"><a href={"#"} title="Mở file" onclick={(e) => { e.preventDefault(); OpenPath(f.path) }}>{f.path}</a></td>  
+              <td class="path">  
+                <a href={"#"} title={f.path} onclick={(e) => { e.preventDefault(); OpenPath(f.path) }}>  
+                  <div class="fname">{fileName(f.path)}</div>  
+                  <div class="fdir">{dirName(f.path)}</div>  
+                </a>  
+              </td>  
               <td><span class="badge {f.case === 'TUYET_MAT' ? 'r' : f.case === 'NGHI_NGO' ? 'n' : 'y'}">{caseLabel(f.case)}</span></td>  
-              <td><span class="badge {f.marker_type === 'stamp' ? 'p' : 'b'}">{typeLabel(f.marker_type)}</span></td>  
+              <td><span class="badge {f.marker_type === 'stamp' ? 'p' : 'b'}">{f.marker_type === 'stamp' ? 'Con dấu' : 'Văn bản'}</span></td>  
               <td class="score">{f.score}</td>  
               <td class="mono">{f.matched_rules}</td>  
               <td class="mono">{fmtSize(f.size)}</td>  
               <td class="mono">{fmtTime(f.mod_time)}</td>  
-              <td class="mono muted">{(f.sha256 || '').slice(0, 12)}…</td>  
             </tr>  
           {/each}  
         </tbody>  
@@ -189,55 +215,77 @@
 </div>  
   
 {#if errors.length > 0}  
-  <div class="card err-card">  
-    <h3>Lỗi ({errors.length})</h3>  
+  <details class="card err-card">  
+    <summary>Lỗi ({errors.length})</summary>  
     <div class="tbl">  
       <table>  
-        <thead><tr><th>Đường dẫn</th><th>Mã lỗi</th></tr></thead>  
         <tbody>  
           {#each errors as e}  
-            <tr>  
-              <td class="path"><a href={"#"} onclick={(ev) => { ev.preventDefault(); OpenPath(e.path) }}>{e.path}</a></td>  
-              <td><span class="badge o">{e.code}</span></td>  
-            </tr>  
+            <tr><td class="path mono">{e.path}</td><td><span class="badge o">{e.code}</span></td></tr>  
           {/each}  
         </tbody>  
       </table>  
     </div>  
-  </div>  
+  </details>  
 {/if}  
-
+  
 <style>  
-  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }  
+  /* ===== Stats ===== */  
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }  
   .stat {  
     background: var(--card); border: 1px solid var(--card-border);  
-    border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow);  
+    border-radius: 16px; padding: 18px; box-shadow: var(--shadow);  
     display: flex; align-items: center; gap: 14px;  
+    transition: border-color .2s, box-shadow .2s;  
   }  
-  .stat .ic {  
-    width: 42px; height: 42px; border-radius: 11px; flex-shrink: 0;  
+  .stat.alert { border-color: #f3b8c3; box-shadow: 0 0 0 3px var(--red-soft); }  
+  .ic {  
+    width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;  
     display: flex; align-items: center; justify-content: center;  
     font-size: 18px; font-weight: 800;  
   }  
-  .stat .num { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }  
-  .stat .num .dim { font-size: 13px; color: var(--muted); font-weight: 600; }  
-  .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }  
-  .stat.blue .ic { background: var(--accent-soft); color: var(--accent); }  
-  .stat.violet .ic { background: var(--violet-soft); color: var(--violet); }  
-  .stat.amber .ic { background: var(--amber-soft); color: var(--amber); }  
-  .stat.green .ic { background: var(--green-soft); color: var(--green); }  
+  .ic.blue { background: var(--accent-soft); color: var(--accent); }  
+  .ic.violet { background: var(--violet-soft); color: var(--violet); }  
+  .ic.amber { background: var(--amber-soft); color: var(--amber); }  
+  .ic.green { background: var(--green-soft); color: var(--green); }  
+  .num { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }  
+  .num .dim { font-size: 13px; color: var(--muted); font-weight: 600; }  
+  .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: .4px; }  
   
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }  
-  .drv { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; cursor: pointer; font-size: 13px; }  
-  .drv:hover { background: #f8fafc; }  
+  /* ===== Progress ===== */  
+  .progress-wrap { margin-bottom: 18px; }  
+  .bar { height: 10px; background: #e9edf4; border-radius: 99px; overflow: hidden; }  
+  .fill {  
+    height: 100%; border-radius: 99px;  
+    background: linear-gradient(90deg, var(--accent), var(--violet));  
+    transition: width .35s ease;  
+  }  
+  .progress-wrap.active .fill { background-size: 200% 100%; animation: slide 1.2s linear infinite; }  
+  @keyframes slide { to { background-position: -200% 0; } }  
+  .barlbl { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 8px; }  
+  .pulse { color: var(--accent); font-weight: 600; animation: blink 1.4s ease infinite; }  
+  @keyframes blink { 50% { opacity: .4; } }  
+  
+  /* ===== Cards ===== */  
+  .sect { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 8px; }  
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }  
+  .drv-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }  
+  .drv {  
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px;  
+    border-radius: 10px; border: 1px solid transparent; cursor: pointer; font-size: 13px;  
+    transition: background .15s, border-color .15s;  
+  }  
+  .drv:hover { background: #f6f8fc; }  
+  .drv.sel { background: var(--accent-soft); border-color: #c7cbf5; }  
   .drv input { accent-color: var(--accent); width: 15px; height: 15px; }  
+  .tag { margin-left: auto; font-size: 11px; color: var(--muted); background: #eef1f6; padding: 2px 8px; border-radius: 99px; }  
   .pick {  
-    width: 100%; padding: 10px; margin-top: 6px;  
+    width: 100%; padding: 11px; margin-top: 4px;  
     background: var(--accent-soft); color: var(--accent);  
-    font-size: 13px; font-weight: 600;  
+    font-size: 13px; font-weight: 600; border-radius: 10px;  
   }  
   .pick:hover { background: #e2e5ff; }  
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }  
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }  
   .chip {  
     display: inline-flex; align-items: center; gap: 6px;  
     background: #f1f4f9; border: 1px solid var(--card-border);  
@@ -247,49 +295,58 @@
   .chip button:hover { color: var(--red); }  
   .muted { color: var(--muted); font-size: 12px; }  
   .mono { font-family: ui-monospace, monospace; font-size: 12px; }  
+  .ok { color: var(--green); } .bad { color: var(--red); }  
   
-  .bar { height: 8px; background: #eef1f6; border-radius: 99px; margin-top: 18px; overflow: hidden; }  
-  .fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--violet)); border-radius: 99px; transition: width 0.3s; }  
-  .barlbl { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 8px 0 14px; }  
-  
+  .actions { margin-top: 14px; }  
   .primary {  
-    width: 100%; padding: 13px; background: var(--accent); color: #fff;  
-    font-size: 15px; font-weight: 700; box-shadow: 0 4px 12px rgba(79,70,229,0.3);  
+    width: 100%; padding: 14px; background: linear-gradient(135deg, var(--accent), #6d28d9);  
+    color: #fff; font-size: 15px; font-weight: 700; border-radius: 12px;  
+    box-shadow: 0 6px 16px rgba(79,70,229,.35); transition: transform .12s, box-shadow .12s;  
   }  
-  .primary:hover:not(:disabled) { background: #4338ca; }  
+  .primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(79,70,229,.4); }  
   .primary:disabled { background: #d0d5dd; box-shadow: none; cursor: not-allowed; }  
   .danger {  
-    width: 100%; padding: 13px; background: var(--red-soft); color: var(--red);  
-    font-size: 15px; font-weight: 700; border: 1px solid #fecdca;  
+    width: 100%; padding: 14px; background: var(--red-soft); color: var(--red);  
+    font-size: 15px; font-weight: 700; border: 1px solid #fecdca; border-radius: 12px;  
   }  
   .danger:hover { background: #fddcda; }  
   
-  /* ---- styles cho phần kết quả (từ Results.svelte) ---- */  
-  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }  
-  .card-head h3 { font-size: 14px; font-weight: 700; }  
-  .actions { display: flex; gap: 8px; align-items: center; }  
+  /* ===== Findings ===== */  
+  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }  
+  .card-head h3 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }  
+  .count {  
+    min-width: 24px; text-align: center; padding: 2px 8px; border-radius: 99px;  
+    background: #eef1f6; color: var(--muted); font-size: 12px;  
+  }  
+  .count.has { background: var(--red-soft); color: var(--red); }  
+  .card-head .actions { margin-top: 0; display: flex; gap: 8px; }  
   .search {  
-    padding: 8px 12px; border: 1px solid var(--card-border); border-radius: 9px;  
-    font-size: 13px; width: 220px; background: #fff;  
+    padding: 9px 14px; border: 1px solid var(--card-border); border-radius: 10px;  
+    font-size: 13px; width: 240px; background: #fff; outline: none; transition: border-color .15s, box-shadow .15s;  
   }  
-  .btn.ghost {  
-    padding: 8px 14px; background: #f1f4f9; border: 1px solid var(--card-border);  
-    border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;  
+  .search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }  
+  .ghost {  
+    padding: 9px 16px; background: #f1f4f9; border: 1px solid var(--card-border);  
+    border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;  
   }  
-  .btn.ghost:hover { background: #e8ecf3; }  
+  .ghost:hover { background: #e8ecf3; }  
   .tbl { overflow-x: auto; }  
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }  
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }  
   th {  
-    text-align: left; padding: 8px 10px; color: var(--muted);  
-    font-weight: 600; border-bottom: 1px solid var(--card-border); white-space: nowrap;  
+    text-align: left; padding: 10px 12px; color: var(--muted); font-size: 11px;  
+    font-weight: 700; text-transform: uppercase; letter-spacing: .4px;  
+    border-bottom: 1px solid var(--card-border); white-space: nowrap;  
   }  
-  td { padding: 8px 10px; border-bottom: 1px solid #f1f4f9; vertical-align: top; }  
-  td.path { max-width: 320px; word-break: break-all; }  
-  td.path a { color: var(--accent); text-decoration: none; }  
-  td.path a:hover { text-decoration: underline; }  
-  td.score { font-weight: 700; font-variant-numeric: tabular-nums; }  
+  td { padding: 10px 12px; border-bottom: 1px solid #f3f5f9; vertical-align: middle; }  
+  tbody tr { transition: background .12s; }  
+  tbody tr:hover { background: #f8fafd; }  
+  td.path { max-width: 340px; }  
+  td.path a { color: inherit; text-decoration: none; }  
+  .fname { font-weight: 600; font-size: 13px; color: var(--accent); }  
+  .fdir { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; word-break: break-all; }  
+  td.score { font-weight: 800; font-variant-numeric: tabular-nums; }  
   .badge {  
-    display: inline-block; padding: 2px 8px; border-radius: 999px;  
+    display: inline-block; padding: 3px 10px; border-radius: 999px;  
     font-size: 11px; font-weight: 700; white-space: nowrap;  
   }  
   .badge.r { background: var(--red-soft); color: var(--red); }  
@@ -298,6 +355,7 @@
   .badge.b { background: var(--accent-soft); color: var(--accent); }  
   .badge.p { background: var(--violet-soft); color: var(--violet); }  
   .badge.o { background: #f1f4f9; color: var(--muted); }  
-  .empty { padding: 18px 0; text-align: center; }  
-  .err-card h3 { font-size: 14px; font-weight: 700; margin-bottom: 10px; }  
+  .empty { padding: 28px 0; text-align: center; }  
+  .err-card summary { font-size: 14px; font-weight: 700; cursor: pointer; }  
+  .err-card .tbl { margin-top: 10px; }  
 </style>  

@@ -34,12 +34,9 @@ func NewApp() *App { return &App{} }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	cfg, err := config.Load("configs/config.yaml")
-	if err == nil {
-		a.cfg = cfg
+	if err := deep.EnsureToolsFromBlob(a.cfg.ExeDir, toolsDat); err != nil {
+		runtime.EventsEmit(ctx, "scan:error", "tools: "+err.Error())
 	}
-	data, _ := rulesFS.ReadFile("rules/default.json")
-	rulesEmbed["default.json"] = data
 }
 
 // GetConfig trả config cho tab Settings.
