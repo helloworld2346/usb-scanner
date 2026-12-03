@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -34,9 +35,37 @@ func NewApp() *App { return &App{} }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	if err := deep.EnsureToolsFromBlob(a.cfg.ExeDir, toolsDat); err != nil {
-		runtime.EventsEmit(ctx, "scan:error", "tools: "+err.Error())
+	logPath := filepath.Join(os.TempDir(), "scanner_debug.log")
+	logFile, _ := os.Create(logPath)
+	defer logFile.Close()
+	log := func(msg string) { logFile.WriteString(msg + "\n") }
+
+	log("startup begin")
+	cfg, err := config.Load("configs/config.yaml")
+	if err != nil {
+		log("config err: " + err.Error())
+		return
 	}
+	a.cfg = cfg
+	log("config ok exeDir=" + cfg.ExeDir)
+
+	if err := deep.EnsureToolsFromBlob(toolsDat); err != nil {
+		log("tools err: " + err.Error())
+	} else {
+		log("tools ok")
+	}
+}
+
+// outDir report/checkpoint: exe trên USB -> ghi vào máy, không ghi USB.
+func (a *App) outDir() string {
+	if drive.IsRemovable(a.cfg.ExeDir) {
+		base, err := os.UserCacheDir()
+		if err != nil {
+			base = os.TempDir()
+		}
+		return filepath.Join(base, "usb-scanner", "scanner")
+	}
+	return config.OutputDir(a.cfg.ExeDir, a.cfg.Report.OutputDir)
 }
 
 // GetConfig trả config cho tab Settings.
@@ -80,7 +109,7 @@ func (a *App) StartScan(roots []string) error {
 		defer func() { a.mu.Lock(); a.cancel = nil; a.mu.Unlock() }()
 
 		// checkpoint: resume chỉ quét file mới/đổi (spec §7)
-		outDir := config.OutputDir(a.cfg.ExeDir, a.cfg.Report.OutputDir)
+		outDir := a.outDir()
 		cpPath := filepath.Join(outDir, "checkpoint.json")
 		hash := history.ConfigHash(a.configHashParts()...)
 		seen := history.Load(cpPath).ValidFor(hash)
@@ -175,7 +204,7 @@ func (a *App) ListRules() ([]rules.Rule, error) {
 
 // ListReports liệt kê scan_report_* trong scanner/ cho tab Lịch sử.
 func (a *App) ListReports() []string {
-	dir := config.OutputDir(a.cfg.ExeDir, a.cfg.Report.OutputDir)
+	dir := a.outDir()
 	entries, err := filepath.Glob(filepath.Join(dir, "scan_report_*"))
 	if err != nil {
 		return nil

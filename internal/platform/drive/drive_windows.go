@@ -4,6 +4,7 @@ package drive
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -38,4 +39,14 @@ func list() []Drive {
 		out = append(out, d)
 	}
 	return out
+}
+
+// IsRemovable báo path có nằm trên ổ removable (USB) không.
+func IsRemovable(path string) bool {
+	root := filepath.VolumeName(path) + `\`
+	kernel32 := syscall.NewLazyDLL("kernel32.dll")
+	getDriveType := kernel32.NewProc("GetDriveTypeW")
+	r, _ := syscall.UTF16PtrFromString(root)
+	dt, _, _ := getDriveType.Call(uintptr(unsafe.Pointer(r)))
+	return dt == 2 // DRIVE_REMOVABLE
 }

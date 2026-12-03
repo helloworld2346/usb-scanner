@@ -18,4 +18,5 @@ func ensureTools(string) error { return nil } // macOS dùng PATH
 
 func binPath(name string) string { return name }
 
-func EnsureToolsFromBlob(string, []byte) error { return nil }
+// EnsureToolsFromBlob no-op trên unix — tools lấy từ PATH.
+func EnsureToolsFromBlob([]byte) error { return nil }

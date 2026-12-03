@@ -25,7 +25,7 @@ func ToolsDir() string { return toolsDir() }
 
 // EnsureTools giải nén exeDir/tools.dat -> exeDir/tools/ khi chưa có
 // hoặc version-stamp khác. Trên macOS no-op (dùng PATH).
-func EnsureTools(exeDir string) error { return ensureTools(exeDir) }
+func EnsureTools(exeDir string) error { return ensureTools(toolsDir()) }
 
 // Options giới hạn deep queue (map từ config.Deep + scan_scope).
 type Options struct {

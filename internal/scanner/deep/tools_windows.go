@@ -2,6 +2,7 @@ package deep
 
 import (
 	"archive/zip"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -10,15 +11,16 @@ import (
 
 const stampFile = "tools.version"
 
+// toolsDir giải nén vào %LOCALAPPDATA%\usb-scanner\tools — không ghi lên USB.
 func toolsDir() string {
-	exe, err := os.Executable()
+	base, err := os.UserCacheDir()
 	if err != nil {
-		return "tools"
+		base = os.TempDir()
 	}
-	return filepath.Join(filepath.Dir(exe), "tools")
+	return filepath.Join(base, "usb-scanner", "tools")
 }
 
-// Available check exeDir/tools/tesseract.exe + pdftoppm.exe.
+// Available check tools/tesseract.exe + pdftoppm.exe + pdfinfo.exe.
 func Available() bool {
 	dir := toolsDir()
 	for _, b := range []string{"tesseract.exe", "pdftoppm.exe", "pdfinfo.exe"} {
@@ -29,14 +31,15 @@ func Available() bool {
 	return true
 }
 
-// ensureTools giải nén tools.dat -> exeDir/tools/ khi version-stamp khác.
-func ensureTools(exeDir string) error {
-	dat := filepath.Join(exeDir, "tools.dat")
+// ensureTools giải nén tools.dat trong dir -> dir/ khi version-stamp khác.
+// dir chính là toolsDir() — tools.dat được EnsureToolsFromBlob ghi vào đây.
+func ensureTools(dir string) error {
+	dat := filepath.Join(dir, "tools.dat")
 	st, err := os.Stat(dat)
 	if err != nil {
 		return nil // thiếu tools.dat -> deep tắt, không lỗi
 	}
-	stampPath := filepath.Join(exeDir, "tools", stampFile)
+	stampPath := filepath.Join(dir, stampFile)
 	want := fmt.Sprintf("%d-%d", st.Size(), st.ModTime().Unix())
 	if got, err := os.ReadFile(stampPath); err == nil && string(got) == want {
 		return nil // đã giải nén đúng version
@@ -46,9 +49,8 @@ func ensureTools(exeDir string) error {
 		return err
 	}
 	defer zr.Close()
-	dest := filepath.Join(exeDir, "tools")
 	for _, f := range zr.File {
-		p := filepath.Join(dest, f.Name)
+		p := filepath.Join(dir, f.Name)
 		if f.FileInfo().IsDir() {
 			os.MkdirAll(p, 0o755)
 			continue
@@ -68,25 +70,50 @@ func ensureTools(exeDir string) error {
 	return os.WriteFile(stampPath, []byte(want), 0o644)
 }
 
-// binPath ưu tiên exeDir/tools/<name>.exe.
+// EnsureToolsFromBlob giải nén embedded zip thẳng vào toolsDir — không ghi tools.dat ra disk.
+func EnsureToolsFromBlob(blob []byte) error {
+	if len(blob) == 0 {
+		return nil
+	}
+	dir := toolsDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	stampPath := filepath.Join(dir, stampFile)
+	want := fmt.Sprintf("embed-%d", len(blob))
+	if got, err := os.ReadFile(stampPath); err == nil && string(got) == want {
+		return nil // đã giải nén đúng version
+	}
+	zr, err := zip.NewReader(bytes.NewReader(blob), int64(len(blob)))
+	if err != nil {
+		return err
+	}
+	for _, f := range zr.File {
+		p := filepath.Join(dir, f.Name)
+		if f.FileInfo().IsDir() {
+			os.MkdirAll(p, 0o755)
+			continue
+		}
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		w, err := os.Create(p)
+		if err == nil {
+			io.Copy(w, rc)
+			w.Close()
+		}
+		rc.Close()
+	}
+	return os.WriteFile(stampPath, []byte(want), 0o644)
+}
+
+// binPath ưu tiên toolsDir/<name>.exe, fallback PATH.
 func binPath(name string) string {
 	p := filepath.Join(toolsDir(), name+".exe")
 	if _, err := os.Stat(p); err == nil {
 		return p
 	}
 	return name
-}
-
-// EnsureToolsFromBlob ghi embedded zip ra exeDir/tools.dat rồi giải nén.
-func EnsureToolsFromBlob(exeDir string, blob []byte) error {
-	if len(blob) == 0 {
-		return nil
-	}
-	dat := filepath.Join(exeDir, "tools.dat")
-	if _, err := os.Stat(dat); err != nil {
-		if err := os.WriteFile(dat, blob, 0o644); err != nil {
-			return err
-		}
-	}
-	return ensureTools(exeDir) // logic cũ: check stamp -> unzip -> tools/
 }

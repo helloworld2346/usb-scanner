@@ -5,6 +5,7 @@ package drive
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 )
 
@@ -41,4 +42,14 @@ func isSystemVolume(path string) bool {
 	}
 	const mntDontBrowse = 0x00100000 // MNT_DONTBROWSE trên macOS
 	return st.Flags&mntDontBrowse != 0
+}
+
+// IsRemovable trên unix: coi /Volumes, /media, /mnt là removable.
+func IsRemovable(path string) bool {
+	for _, base := range []string{"/Volumes/", "/media/", "/mnt/"} {
+		if strings.HasPrefix(path, base) {
+			return true
+		}
+	}
+	return false
 }
