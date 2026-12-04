@@ -17,6 +17,7 @@
   let findings = $state([])  
   let errors = $state([])  
   let filter = $state('')  
+  let lastFindingCount = 0  
   
   let collecting = $derived(scanning && (progress.collecting || progress.total === 0))  
   let pct = $derived.by(() => {  
@@ -34,21 +35,35 @@
     drives = (await ListDrives()) || []  
     deepOk = await DeepAvailable()  
     await loadResults()  
-  
-    EventsOn('scan:progress', p => { progress = p })  
+    
+  EventsOn('scan:progress', (p) => {  
+    progress = p  
+    if (p.findings !== lastFindingCount) {  
+      lastFindingCount = p.findings  
+      loadResults() // gọi lại để table cập nhật live  
+    }  
+  })  
     EventsOn('scan:done', async d => {  
       scanning = false  
+      progress = { ...progress, scanned: progress.total, deep_queue: 0, deep_total: progress.deep_total, done: true }  
       lastDuration = d.duration_sec  
       clearInterval(timer)  
       await loadResults()  
     })  
-    EventsOn('scan:error', e => { errors = [...errors, { path: '', code: e }] })  
+    EventsOn('scan:error', e => { errors = [...errors, { path: String(e), code: 'APP' }] })  
   })  
   
+  let loadingResults = false  
   async function loadResults() {  
-    const res = await GetResults()  
-    findings = (res.findings || []).sort((a, b) => b.score - a.score)  
-    errors = res.errors || []  
+    if (loadingResults) return  
+    loadingResults = true  
+    try {  
+      const res = await GetResults()  
+      findings = (res.findings || []).sort((a, b) => b.score - a.score)  
+      errors = res.errors || []  
+    } finally {  
+      loadingResults = false  
+    }  
   }  
   
   function toggle(d) {  
@@ -66,7 +81,8 @@
     scanning = true  
     elapsed = 0  
     lastDuration = null  
-    findings = []  
+    findings = [] 
+    lastFindingCount = 0   
     errors = []  
     progress = { total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0, collecting: true }  
     timer = setInterval(() => elapsed++, 1000)  

@@ -20,7 +20,7 @@
   
   onMount(() => {  
     load()  
-    const off = EventsOn('scan:done', load) // refresh khi quét xong  
+    const off = EventsOn('scan:done', load)
     return off  
   })  
 </script>  
