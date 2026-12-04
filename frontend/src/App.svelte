@@ -17,7 +17,7 @@
     <div class="brand">  
       <img src={logo} alt="logo" />  
       <div>  
-        <h1>USB Secret Scanner</h1>  
+        <h1>Quét Dấu Mật Tài Liệu</h1>  
         <p>Kiểm tra tài liệu có dấu mật trên thiết bị USB</p>  
       </div>  
     </div>  
