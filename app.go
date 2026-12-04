@@ -70,6 +70,9 @@ func (a *App) startup(ctx context.Context) {
 
 // outDir report/checkpoint: exe trên USB -> ghi vào máy, không ghi USB.
 func (a *App) outDir() string {
+	if a.cfg == nil {
+		return filepath.Join(os.TempDir(), "usb-scanner", "scanner")
+	}
 	if drive.IsRemovable(a.cfg.ExeDir) {
 		base, err := os.UserCacheDir()
 		if err != nil {
@@ -126,9 +129,16 @@ func (a *App) StartScan(roots []string) error {
 		hash := history.ConfigHash(a.configHashParts()...)
 		seen := history.Load(cpPath).ValidFor(hash)
 		go a.emitProgress()
-		files, _ := eng.Collect(roots, seen)
-		deepJobs := eng.Run(ctx, files)
-		eng.DeepWorker(ctx, deepJobs, 2)
+		deepJobs := eng.Scan(ctx, roots, seen)
+		var wg sync.WaitGroup
+		for i := 0; i < 3; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				eng.DeepWorker(ctx, deepJobs, 2)
+			}()
+		}
+		wg.Wait()
 
 		// ghi report kể cả khi cancel giữa chừng (partial report)
 		findings, _ := eng.Results()
@@ -142,7 +152,7 @@ func (a *App) StartScan(roots []string) error {
 		for p, mt := range seen { // giữ lại file không đổi từ checkpoint cũ
 			cp.Files[p] = mt
 		}
-		for _, fi := range files {
+		for _, fi := range eng.ScannedFiles() {
 			cp.Files[fi.Path] = fi.ModTime
 		}
 		if err := cp.Save(cpPath); err != nil {

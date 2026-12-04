@@ -45,29 +45,31 @@ type ScanError struct {
 // Progress trạng thái scan đẩy lên UI.
 type Progress struct {
 	Total      int  `json:"total"`
-	Scanned    int  `json:"scanned"`
+	Scanned    int  `json:"scanned"` // chỉ đếm phase 1
 	DeepQueue  int  `json:"deep_queue"`
 	DeepTotal  int  `json:"deep_total"`
 	Findings   int  `json:"findings"`
+	Collecting bool `json:"collecting"` // đang walk — total chưa chốt
 	Done       bool `json:"done"`
-	Collecting bool `json:"collecting"`
 }
 
 type Engine struct {
 	cfg      *config.Config
 	lib      *rules.Library
 	minScore int
+	deepOK   bool // deep tools có sẵn — check 1 lần lúc New
 
-	sem        chan struct{} // worker pool phase 1
-	findings   []Finding
-	errs       []ScanError
-	mu         sync.Mutex
-	scanned    atomic.Int64
-	deepQ      atomic.Int64
-	deepTotal  atomic.Int64
-	total      int
-	collecting atomic.Bool
-	collected  atomic.Int64
+	sem      chan struct{} // worker pool phase 1
+	findings []Finding
+	errs     []ScanError
+	files    []fsutil.FileInfo // file đã walk được (cho checkpoint)
+	mu       sync.Mutex
+
+	scanned   atomic.Int64
+	deepQ     atomic.Int64
+	deepTotal atomic.Int64
+	total     atomic.Int64 // tăng dần trong lúc walk (streaming)
+	walkDone  atomic.Bool
 }
 
 func New(cfg *config.Config, lib *rules.Library) *Engine {
@@ -80,41 +82,50 @@ func New(cfg *config.Config, lib *rules.Library) *Engine {
 		lib:      lib,
 		minScore: cfg.MinScore(),
 		sem:      make(chan struct{}, workers),
+		deepOK:   deep.Available(),
 	}
 }
 
-func (e *Engine) Collect(roots []string, seen map[string]int64) ([]fsutil.FileInfo, error) {
-	e.collecting.Store(true)
-	defer e.collecting.Store(false)
-
-	opt := fsutil.WalkOptions{ /* giữ nguyên */ }
-	files, err := fsutil.Walk(roots, opt, func(path, code string) {
-		e.addErr(path, code)
-	})
-	e.total = len(files)
-	return files, err
-}
-
-// Run chạy phase 1 worker pool. Trả channel deep jobs — caller đọc hết
-// channel này bằng DeepWorker (channel đóng khi phase 1 xong).
-func (e *Engine) Run(ctx context.Context, files []fsutil.FileInfo) <-chan fsutil.FileInfo {
+// Scan streaming: walk + scan trong 1 pass — file tìm thấy được đưa thẳng
+// vào worker pool, không chờ đếm xong. total tăng dần trong lúc walk.
+// Trả channel deep jobs — caller đọc hết bằng DeepWorker.
+func (e *Engine) Scan(ctx context.Context, roots []string, seen map[string]int64) <-chan fsutil.FileInfo {
 	deepJobs := make(chan fsutil.FileInfo, 64)
+	opt := fsutil.WalkOptions{
+		Extensions:    e.cfg.Scan.Extensions,
+		IncludeHidden: e.cfg.Scan.IncludeHidden,
+		IncludeTemp:   e.cfg.Scan.IncludeTemp,
+		SkipPaths:     e.cfg.Scan.SkipPaths,
+		MaxFileSize:   e.cfg.Scan.MaxFileSizeMB << 20,
+		Seen:          seen,
+	}
 	go func() {
-		defer close(deepJobs)
+		defer close(deepJobs)        // chạy sau — đăng ký trước
+		defer e.walkDone.Store(true) // chạy trước — defer LIFO
 		var wg sync.WaitGroup
-		for _, fi := range files {
-			select {
-			case <-ctx.Done():
-				wg.Wait()
-				return
-			case e.sem <- struct{}{}:
-			}
-			wg.Add(1)
-			go func(f fsutil.FileInfo) {
-				defer wg.Done()
-				defer func() { <-e.sem }()
-				e.scanOne(ctx, f, deepJobs)
-			}(fi)
+		err := fsutil.WalkStream(ctx, roots, opt,
+			func(fi fsutil.FileInfo) {
+				e.total.Add(1)
+				e.mu.Lock()
+				e.files = append(e.files, fi)
+				e.mu.Unlock()
+				select {
+				case <-ctx.Done():
+					return
+				case e.sem <- struct{}{}:
+				}
+				wg.Add(1)
+				go func(f fsutil.FileInfo) {
+					defer wg.Done()
+					defer func() { <-e.sem }()
+					e.scanOne(ctx, f, deepJobs)
+				}(fi)
+			},
+			func(path, code string) {
+				e.addErr(path, code)
+			})
+		if err != nil {
+			e.addErr("", "WALK_FAILED")
 		}
 		wg.Wait()
 	}()
@@ -151,16 +162,19 @@ func (e *Engine) scanOne(ctx context.Context, fi fsutil.FileInfo, jobs chan<- fs
 		return
 	}
 	if len(strings.TrimSpace(text)) < e.cfg.Deep.MinTextLen {
-		// chỉ deep scan pdf + ảnh — office ít text không có gì để OCR
-		switch fi.Ext {
-		case "pdf", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif":
-			e.deepQ.Add(1)
-			e.deepTotal.Add(1)
-			select {
-			case jobs <- fi:
-			case <-ctx.Done():
-				e.deepQ.Add(-1)
-				e.deepTotal.Add(-1)
+		// chỉ deep scan pdf + ảnh, và chỉ khi tools có sẵn —
+		// office ít text không có gì để OCR
+		if e.deepOK {
+			switch fi.Ext {
+			case "pdf", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif":
+				e.deepQ.Add(1)
+				e.deepTotal.Add(1)
+				select {
+				case jobs <- fi:
+				case <-ctx.Done():
+					e.deepQ.Add(-1)
+					e.deepTotal.Add(-1)
+				}
 			}
 		}
 		return
@@ -195,8 +209,9 @@ func (e *Engine) extract(fi fsutil.FileInfo) (string, error) {
 	}
 }
 
-// DeepWorker chạy deep queue: gọi với channel trả về từ Run().
-// workers riêng ít hơn (mặc định 2), chỉ chạy khi deep.Available().
+// DeepWorker chạy deep queue: gọi với channel trả về từ Scan().
+// Luôn spawn (kể cả khi deep unavailable) để drain channel — khi deepOK=false
+// scanOne không enqueue nên channel rỗng, return ngay.
 func (e *Engine) DeepWorker(ctx context.Context, jobs <-chan fsutil.FileInfo, workers int) {
 	if workers <= 0 {
 		workers = 2
@@ -297,13 +312,16 @@ func (e *Engine) Progress() Progress {
 	e.mu.Unlock()
 	scanned := int(e.scanned.Load())
 	deepQueue := int(e.deepQ.Load())
+	total := int(e.total.Load())
+	walking := !e.walkDone.Load()
 	return Progress{
-		Total:     e.total,
-		Scanned:   scanned,
-		DeepQueue: deepQueue,
-		DeepTotal: int(e.deepTotal.Load()),
-		Findings:  n,
-		Done:      scanned >= e.total && deepQueue == 0,
+		Total:      total,
+		Scanned:    scanned,
+		DeepQueue:  deepQueue,
+		DeepTotal:  int(e.deepTotal.Load()),
+		Findings:   n,
+		Collecting: walking,
+		Done:       !walking && scanned >= total && deepQueue == 0,
 	}
 }
 
@@ -311,6 +329,14 @@ func (e *Engine) Results() ([]Finding, []ScanError) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]Finding(nil), e.findings...), append([]ScanError(nil), e.errs...)
+}
+
+// ScannedFiles trả danh sách file đã walk được trong lần quét này —
+// dùng để ghi checkpoint (path -> mtime).
+func (e *Engine) ScannedFiles() []fsutil.FileInfo {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]fsutil.FileInfo(nil), e.files...)
 }
 
 func joinIDs(ids []string) string {

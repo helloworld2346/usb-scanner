@@ -1,6 +1,7 @@
 package fsutil
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -25,9 +26,52 @@ type WalkOptions struct {
 	Seen          map[string]int64 // checkpoint path -> mtime; nil = quét hết
 }
 
-// Walk duyệt roots 1 lần, junction-safe qua EvalSymlinks, trả []FileInfo.
-// File locked/lỗi đọc -> gọi onErr(path, code) rồi skip, không dừng walk.
+// DefaultSkipDirs thư mục hệ thống/rác — bỏ qua hoàn toàn khi walk,
+// kể cả khi nằm trong ổ được chọn. Port từ bản cũ.
+var DefaultSkipDirs = map[string]bool{
+	"$recycle.bin":              true,
+	"system volume information": true,
+	"windows":                   true,
+	"program files":             true,
+	"program files (x86)":       true,
+	"programdata":               true,
+	"recovery":                  true,
+	"msocache":                  true,
+	"perflogs":                  true,
+	"intel":                     true,
+	"appdata":                   true,
+	"node_modules":              true,
+	".git":                      true,
+	".svn":                      true,
+	"__macosx":                  true,
+	".spotlight-v100":           true,
+	".trashes":                  true,
+	".fseventsd":                true,
+	".documentrevisions-v100":   true,
+	".temporaryitems":           true,
+	"library":                   true, // macOS system
+	"system":                    true, // macOS /System
+	"private":                   true, // macOS /private
+	"dev":                       true,
+	"proc":                      true,
+	"sys":                       true,
+	"run":                       true,
+	"snap":                      true,
+}
+
+// Walk duyệt roots, gom kết quả vào slice (giữ để tương thích).
 func Walk(roots []string, opt WalkOptions, onErr func(path, code string)) ([]FileInfo, error) {
+	var out []FileInfo
+	err := WalkStream(context.Background(), roots, opt, func(fi FileInfo) {
+		out = append(out, fi)
+	}, onErr)
+	return out, err
+}
+
+// WalkStream giống Walk nhưng gọi onFile ngay khi gặp file — cho phép
+// pipeline scan song song với walk, không chờ duyệt hết ổ.
+// ctx cancel -> dừng walk sớm.
+func WalkStream(ctx context.Context, roots []string, opt WalkOptions, onFile func(FileInfo), onErr func(path, code string)) error {
 	extSet := map[string]bool{}
 	for _, e := range opt.Extensions {
 		extSet[strings.ToLower(strings.TrimPrefix(e, "."))] = true
@@ -39,7 +83,6 @@ func Walk(roots []string, opt WalkOptions, onErr func(path, code string)) ([]Fil
 		}
 	}
 	visited := map[string]bool{}
-	var out []FileInfo
 
 	var walkDir func(root string) error
 	walkDir = func(root string) error {
@@ -54,6 +97,9 @@ func Walk(roots []string, opt WalkOptions, onErr func(path, code string)) ([]Fil
 			visited[abs] = true
 		}
 		return filepath.WalkDir(real, func(path string, d fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				return ctx.Err() // cancel -> dừng walk
+			}
 			if err != nil {
 				if onErr != nil {
 					onErr(path, "ACCESS_DENIED")
@@ -71,6 +117,12 @@ func Walk(roots []string, opt WalkOptions, onErr func(path, code string)) ([]Fil
 				return nil
 			}
 			name := d.Name()
+			if d.IsDir() {
+				// skip thư mục hệ thống/rác — case-insensitive
+				if DefaultSkipDirs[strings.ToLower(name)] {
+					return filepath.SkipDir
+				}
+			}
 			if strings.HasPrefix(name, "~$") {
 				return nil
 			}
@@ -114,17 +166,20 @@ func Walk(roots []string, opt WalkOptions, onErr func(path, code string)) ([]Fil
 					return nil // checkpoint: file không đổi
 				}
 			}
-			out = append(out, FileInfo{Path: abs, Size: info.Size(), ModTime: mtime, Ext: ext})
+			onFile(FileInfo{Path: abs, Size: info.Size(), ModTime: mtime, Ext: ext})
 			return nil
 		})
 	}
 
 	for _, r := range roots {
-		if err := walkDir(r); err != nil && onErr != nil {
+		if ctx.Err() != nil {
+			break
+		}
+		if err := walkDir(r); err != nil && !errors.Is(err, ctx.Err()) && onErr != nil {
 			onErr(r, walkErrorCode(err))
 		}
 	}
-	return out, nil
+	return nil
 }
 
 func walkErrorCode(err error) string {
