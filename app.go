@@ -125,9 +125,8 @@ func (a *App) StartScan(roots []string) error {
 		cpPath := filepath.Join(outDir, "checkpoint.json")
 		hash := history.ConfigHash(a.configHashParts()...)
 		seen := history.Load(cpPath).ValidFor(hash)
-
+		go a.emitProgress()
 		files, _ := eng.Collect(roots, seen)
-		go a.emitProgress() // emit sau khi total đã set
 		deepJobs := eng.Run(ctx, files)
 		eng.DeepWorker(ctx, deepJobs, 2)
 
@@ -243,10 +242,10 @@ func (a *App) OpenPath(path string) error {
 	return cmd.Start()
 }
 
-func exeDir() string {  
-	exe, err := os.Executable()  
-	if err != nil {  
-		return "."  
-	}  
-	return filepath.Dir(exe)  
-}  
+func exeDir() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "."
+	}
+	return filepath.Dir(exe)
+}

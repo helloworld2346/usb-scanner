@@ -9,7 +9,7 @@
   let selected = $state([])  
   let deepOk = $state(false)  
   let scanning = $state(false)  
-  let progress = $state({ total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0 })  
+  let progress = $state({ total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0, collecting: false })  
   let elapsed = $state(0)  
   let lastDuration = $state(null)  
   let timer = null  
@@ -18,7 +18,10 @@
   let errors = $state([])  
   let filter = $state('')  
   
+  let collecting = $derived(scanning && (progress.collecting || progress.total === 0))  
+  
   let pct = $derived.by(() => {  
+    if (collecting) return 0  
     const deepTotal = progress.deep_total || 0  
     const work = progress.total + deepTotal  
     const done = progress.scanned + (deepTotal - progress.deep_queue)  
@@ -46,8 +49,8 @@
   function caseLabel(c) {  
     return { TUYET_MAT: 'TUYỆT MẬT', TOI_MAT: 'TỐI MẬT', MAT: 'MẬT', NGHI_NGO: 'NGHI NGỜ' }[c] || c  
   }  
-  function fileName(p) { return p.split('/').pop() }  
-  function dirName(p) { return p.split('/').slice(0, -1).join('/') }  
+  function fileName(p) { return p.split(/[\\/]/).pop() }  
+  function dirName(p) { return p.split(/[\\/]/).slice(0, -1).join('/') }  
   
   async function loadResults() {  
     const r = await GetResults()  
@@ -87,7 +90,7 @@
     lastDuration = null  
     findings = []  
     errors = []  
-    progress = { total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0 }  
+    progress = { total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0, collecting: true }  
     timer = setInterval(() => (elapsed += 0.5), 500)  
     await StartScan(selected)  
   }  
@@ -119,10 +122,16 @@
 </div>  
   
 <!-- ===== Progress ===== -->  
-<div class="progress-wrap" class:active={scanning}>  
-  <div class="bar"><div class="fill" style="width:{pct}%"></div></div>  
+<div class="progress-wrap" class:active={scanning} class:indeterminate={collecting}>  
+  <div class="bar"><div class="fill" style="width:{collecting ? 100 : pct}%"></div></div>  
   <div class="barlbl">  
-    <span>{pct}% · {progress.scanned}/{progress.total} tệp · quét sâu còn {progress.deep_queue}</span>  
+    <span>  
+      {#if collecting}  
+        Đang thu thập file…  
+      {:else}  
+        {pct}% · {progress.scanned}/{progress.total} tệp · quét sâu còn {progress.deep_queue}  
+      {/if}  
+    </span>  
     {#if scanning}<span class="pulse">● đang quét</span>{/if}  
   </div>  
 </div>  
@@ -261,7 +270,12 @@
     transition: width .35s ease;  
   }  
   .progress-wrap.active .fill { background-size: 200% 100%; animation: slide 1.2s linear infinite; }  
+  .progress-wrap.indeterminate .fill { animation: indet 1.1s ease-in-out infinite; }  
   @keyframes slide { to { background-position: -200% 0; } }  
+  @keyframes indet {  
+    0%   { transform: translateX(-100%); }  
+    100% { transform: translateX(100%); }  
+  }  
   .barlbl { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 8px; }  
   .pulse { color: var(--accent); font-weight: 600; animation: blink 1.4s ease infinite; }  
   @keyframes blink { 50% { opacity: .4; } }  

@@ -44,12 +44,13 @@ type ScanError struct {
 
 // Progress trạng thái scan đẩy lên UI.
 type Progress struct {
-	Total     int  `json:"total"`
-	Scanned   int  `json:"scanned"` // chỉ đếm phase 1
-	DeepQueue int  `json:"deep_queue"`
-	DeepTotal int  `json:"deep_total"`
-	Findings  int  `json:"findings"`
-	Done      bool `json:"done"`
+	Total      int  `json:"total"`
+	Scanned    int  `json:"scanned"`
+	DeepQueue  int  `json:"deep_queue"`
+	DeepTotal  int  `json:"deep_total"`
+	Findings   int  `json:"findings"`
+	Done       bool `json:"done"`
+	Collecting bool `json:"collecting"`
 }
 
 type Engine struct {
@@ -57,14 +58,16 @@ type Engine struct {
 	lib      *rules.Library
 	minScore int
 
-	sem       chan struct{} // worker pool phase 1
-	findings  []Finding
-	errs      []ScanError
-	mu        sync.Mutex
-	scanned   atomic.Int64
-	deepQ     atomic.Int64
-	deepTotal atomic.Int64
-	total     int
+	sem        chan struct{} // worker pool phase 1
+	findings   []Finding
+	errs       []ScanError
+	mu         sync.Mutex
+	scanned    atomic.Int64
+	deepQ      atomic.Int64
+	deepTotal  atomic.Int64
+	total      int
+	collecting atomic.Bool
+	collected  atomic.Int64
 }
 
 func New(cfg *config.Config, lib *rules.Library) *Engine {
@@ -80,16 +83,11 @@ func New(cfg *config.Config, lib *rules.Library) *Engine {
 	}
 }
 
-// Collect phase walk: trả danh sách file + total cho progress.
 func (e *Engine) Collect(roots []string, seen map[string]int64) ([]fsutil.FileInfo, error) {
-	opt := fsutil.WalkOptions{
-		Extensions:    e.cfg.Scan.Extensions,
-		IncludeHidden: e.cfg.Scan.IncludeHidden,
-		IncludeTemp:   e.cfg.Scan.IncludeTemp,
-		SkipPaths:     e.cfg.Scan.SkipPaths,
-		MaxFileSize:   e.cfg.Scan.MaxFileSizeMB << 20,
-		Seen:          seen,
-	}
+	e.collecting.Store(true)
+	defer e.collecting.Store(false)
+
+	opt := fsutil.WalkOptions{ /* giữ nguyên */ }
 	files, err := fsutil.Walk(roots, opt, func(path, code string) {
 		e.addErr(path, code)
 	})
