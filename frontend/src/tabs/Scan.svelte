@@ -30,19 +30,26 @@
   let filtered = $derived(  
     filter ? findings.filter(f => f.path.toLowerCase().includes(filter.toLowerCase())) : findings  
   )  
+  let caseCounts = $derived.by(() => {  
+    const c = { TUYET_MAT: 0, TOI_MAT: 0, MAT: 0, NGHI_NGO: 0 }  
+    for (const f of findings) {  
+      if (f.case in c) c[f.case]++  
+    }  
+    return c  
+  })  
   
   onMount(async () => {  
     drives = (await ListDrives()) || []  
     deepOk = await DeepAvailable()  
     await loadResults()  
-    
-  EventsOn('scan:progress', (p) => {  
-    progress = p  
-    if (p.findings !== lastFindingCount) {  
-      lastFindingCount = p.findings  
-      loadResults() // gọi lại để table cập nhật live  
-    }  
-  })  
+  
+    EventsOn('scan:progress', (p) => {  
+      progress = p  
+      if (p.findings !== lastFindingCount) {  
+        lastFindingCount = p.findings  
+        loadResults() // table + stat card cập nhật live  
+      }  
+    })  
     EventsOn('scan:done', async d => {  
       scanning = false  
       progress = { ...progress, scanned: progress.total, deep_queue: 0, deep_total: progress.deep_total, done: true }  
@@ -81,8 +88,8 @@
     scanning = true  
     elapsed = 0  
     lastDuration = null  
-    findings = [] 
-    lastFindingCount = 0   
+    findings = []  
+    lastFindingCount = 0  
     errors = []  
     progress = { total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0, collecting: true }  
     timer = setInterval(() => elapsed++, 1000)  
@@ -182,8 +189,35 @@
     </div>  
   </div>  
   
-  <!-- Cột phải: kết quả -->  
+  <!-- Cột phải: stat độ mật + kết quả -->  
   <div class="col-main">  
+        <div class="case-stats">  
+      <div class="cstat tuyetmat">  
+        <div class="ctext">  
+          <span class="cnum">{caseCounts.TUYET_MAT}</span>  
+          <span class="clabel">Tuyệt mật</span>  
+        </div>  
+      </div>  
+      <div class="cstat toimat">  
+        <div class="ctext">  
+          <span class="cnum">{caseCounts.TOI_MAT}</span>  
+          <span class="clabel">Tối mật</span>  
+        </div>  
+      </div>  
+      <div class="cstat mat">  
+        <div class="ctext">  
+          <span class="cnum">{caseCounts.MAT}</span>  
+          <span class="clabel">Mật</span>  
+        </div>   
+      </div>  
+      <div class="cstat nghingo">  
+        <div class="ctext">  
+          <span class="cnum">{caseCounts.NGHI_NGO}</span>  
+          <span class="clabel">Nghi ngờ</span>  
+        </div>  
+      </div>  
+    </div>  
+  
     <div class="card">  
       <div class="card-head">  
         <h2>Phát hiện <span class="count">{findings.length}</span></h2>  
@@ -308,6 +342,24 @@
   .stat.alert .num { color: var(--red); }  
   .num { font-size: 22px; font-weight: 800; }  
   .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }  
+  
+    /* Stat card độ mật — tinted card + icon */  
+  .case-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }  
+  .cstat {  
+    display: flex; align-items: center; justify-content: center;  
+    border-radius: 12px; padding: 14px 16px;  
+    border: 1px solid transparent;  
+    transition: transform 0.15s, box-shadow 0.15s;  
+  }  
+  .cstat:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }  
+  .ctext { display: flex; flex-direction: column; gap: 2px; text-align: center; }  
+  .cnum { font-size: 26px; font-weight: 800; line-height: 1; }  
+  .clabel { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.75; }  
+  
+  .cstat.tuyetmat { background: #f4f4f5; border-color: #d4d4d8; color: #18181b; }  
+  .cstat.toimat   { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }  
+  .cstat.mat      { background: #fffbeb; border-color: #fde68a; color: #b45309; }  
+  .cstat.nghingo  { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }  
   
   .search {  
     padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px;  
