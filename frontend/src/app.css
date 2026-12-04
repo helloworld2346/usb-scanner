@@ -1,23 +1,29 @@
 :root {
-  --bg: #fafafa;
+  --bg: #f8fafc; /* slate-50 */
   --card: #ffffff;
-  --border: #e4e4e7;
-  --text: #18181b;
-  --muted: #71717a;
+  --border: #e2e8f0; /* slate-200 */
+  --text: #0f172a; /* slate-900 */
+  --muted: #64748b; /* slate-500 */
 
-  --accent: #27272a; /* zinc-800 — nút/nav active */
-  --accent-soft: #e4e4e7; /* zinc-200 */
-  --accent-hover: #3f3f46;
+  --accent: #334155; /* slate-700 — nút/nav active */
+  --accent-soft: #e2e8f0; /* slate-200 */
+  --accent-hover: #475569; /* slate-600 */
 
-  --sidebar: #18181b; /* zinc-900 */
-  --sidebar-text: #a1a1aa; /* zinc-400 */
+  --sidebar: #0f172a; /* slate-900 */
+  --sidebar-text: #94a3b8; /* slate-400 */
 
   --red: #dc2626;
   --red-soft: #fee2e2;
   --amber: #d97706;
   --amber-soft: #fef3c7;
-  --violet: #52525b;
-  --violet-soft: #e4e4e7; /* badge TUYỆT MẬT → zinc đậm */
+  --violet: #475569; /* slate-600 — badge TUYỆT MẬT */
+  --violet-soft: #e2e8f0;
+
+  /* các biến đang thiếu — thêm để .card/input dùng đúng */
+  --ink: var(--text);
+  --card-border: var(--border);
+  --radius: 14px;
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 * {
