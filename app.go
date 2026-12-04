@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,11 +25,12 @@ import (
 )
 
 type App struct {
-	ctx    context.Context
-	cfg    *config.Config
-	cancel context.CancelFunc
-	mu     sync.Mutex
-	engine *engine.Engine
+	ctx        context.Context
+	cfg        *config.Config
+	cancel     context.CancelFunc
+	mu         sync.Mutex
+	engine     *engine.Engine
+	lastReport string
 }
 
 func NewApp() *App { return &App{} }
@@ -145,6 +147,10 @@ func (a *App) StartScan(roots []string) error {
 		reportPath, rerr := report.Write(outDir, a.cfg.Report.Format, a.cfg.Scan.Mode, findings)
 		if rerr != nil {
 			runtime.EventsEmit(a.ctx, "scan:error", "report: "+rerr.Error())
+		} else {
+			a.mu.Lock()
+			a.lastReport = reportPath
+			a.mu.Unlock()
 		}
 
 		// lưu checkpoint mới
@@ -258,4 +264,39 @@ func exeDir() string {
 		return "."
 	}
 	return filepath.Dir(exe)
+}
+
+// ExportReport mở Save dialog, copy report mới nhất ra chỗ user chọn.
+func (a *App) ExportReport() (string, error) {
+	a.mu.Lock()
+	src := a.lastReport
+	a.mu.Unlock()
+	if src == "" {
+		return "", fmt.Errorf("chưa có report — quét xong mới export được")
+	}
+	dst, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Lưu báo cáo",
+		DefaultFilename: filepath.Base(src),
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Excel", Pattern: "*.xlsx"},
+			{DisplayName: "CSV", Pattern: "*.csv"},
+		},
+	})
+	if err != nil || dst == "" {
+		return "", err // user cancel
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return "", err
+	}
+	defer out.Close()
+	if _, err := io.Copy(out, in); err != nil {
+		return "", err
+	}
+	return dst, nil
 }

@@ -1,6 +1,6 @@
 <script>  
   import { onMount } from 'svelte'  
-  import { ListDrives, DeepAvailable, StartScan, CancelScan, PickDirectory, GetResults, OpenPath } from '../../wailsjs/go/main/App'  
+  import { ListDrives, DeepAvailable, StartScan, CancelScan, PickDirectory, GetResults, OpenPath, ExportReport } from '../../wailsjs/go/main/App'  
   import { EventsOn } from '../../wailsjs/runtime/runtime'  
   
   let { ondone } = $props()  
@@ -18,6 +18,8 @@
   let errors = $state([])  
   let filter = $state('')  
   let lastFindingCount = 0  
+  let verdict = $state('')  
+  let expanded = $state(null) // path của row đang mở snippet  
   
   let collecting = $derived(scanning && (progress.collecting || progress.total === 0))  
   let pct = $derived.by(() => {  
@@ -68,6 +70,7 @@
       const res = await GetResults()  
       findings = (res.findings || []).sort((a, b) => b.score - a.score)  
       errors = res.errors || []  
+      verdict = res.verdict || ''  
     } finally {  
       loadingResults = false  
     }  
@@ -89,14 +92,24 @@
     elapsed = 0  
     lastDuration = null  
     findings = []  
-    lastFindingCount = 0  
     errors = []  
+    verdict = ''  
+    expanded = null  
+    lastFindingCount = 0  
     progress = { total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0, collecting: true }  
     timer = setInterval(() => elapsed++, 1000)  
     StartScan(selected)  
   }  
   
   function stop() { CancelScan() }  
+  
+  async function exportReport() {  
+    try { await ExportReport() } catch (e) { console.error(e) }  
+  }  
+  
+  function toggleExpand(path) {  
+    expanded = expanded === path ? null : path  
+  }  
   
   function fmtSize(b) {  
     if (!b) return '-'  
@@ -119,6 +132,14 @@
   }  
   function caseLabel(c) {  
     return { TUYET_MAT: 'TUYỆT MẬT', TOI_MAT: 'TỐI MẬT', MAT: 'MẬT', NGHI_NGO: 'NGHI NGỜ' }[c] || c  
+  }  
+  function verdictLabel(v) {  
+    return { VI_PHAM: 'VI PHẠM', NGHI_NGO: 'NGHI NGỜ', SACH: 'SẠCH' }[v] || v  
+  }  
+  function verdictClass(v) {  
+    if (v === 'VI_PHAM') return 'bad'  
+    if (v === 'NGHI_NGO') return 'warn'  
+    return 'good'  
   }  
 </script>  
   
@@ -189,9 +210,19 @@
     </div>  
   </div>  
   
-  <!-- Cột phải: stat độ mật + kết quả -->  
+  <!-- Cột phải: verdict + stat độ mật + kết quả -->  
   <div class="col-main">  
-        <div class="case-stats">  
+    {#if verdict && !scanning}  
+      <div class="verdict {verdictClass(verdict)}">  
+        <div class="vtext">  
+          <span class="vlabel">Kết luận</span>  
+          <span class="vvalue">{verdictLabel(verdict)}</span>  
+        </div>  
+        <button class="btn-export" onclick={exportReport}>Xuất báo cáo</button>  
+      </div>  
+    {/if}  
+  
+    <div class="case-stats">  
       <div class="cstat tuyetmat">  
         <div class="ctext">  
           <span class="cnum">{caseCounts.TUYET_MAT}</span>  
@@ -208,7 +239,7 @@
         <div class="ctext">  
           <span class="cnum">{caseCounts.MAT}</span>  
           <span class="clabel">Mật</span>  
-        </div>   
+        </div>  
       </div>  
       <div class="cstat nghingo">  
         <div class="ctext">  
@@ -228,9 +259,9 @@
           <thead><tr><th>Tệp</th><th>Độ mật</th><th>Điểm</th><th>Quy tắc</th><th>Dung lượng</th><th>Ngày sửa</th></tr></thead>  
           <tbody>  
             {#each filtered as f}  
-              <tr>  
+              <tr class="frow" class:clickable={f.snippets?.length} onclick={() => f.snippets?.length && toggleExpand(f.path)}>  
                 <td class="path">  
-                  <button class="fname" onclick={() => OpenPath(f.path)}>{fileName(f.path)}</button>  
+                  <button class="fname" onclick={(e) => { e.stopPropagation(); OpenPath(f.path) }}>{fileName(f.path)}</button>  
                   <span class="dir">{dirName(f.path)}</span>  
                 </td>  
                 <td><span class="badge {caseBadge(f.case)}">{caseLabel(f.case)}</span></td>  
@@ -239,6 +270,15 @@
                 <td>{fmtSize(f.size)}</td>  
                 <td>{fmtTime(f.mod_time)}</td>  
               </tr>  
+              {#if expanded === f.path && f.snippets?.length}  
+                <tr class="snippet-row">  
+                  <td colspan="6">  
+                    {#each f.snippets as snip}  
+                      <div class="snippet mono">{snip}</div>  
+                    {/each}  
+                  </td>  
+                </tr>  
+              {/if}  
             {:else}  
               <tr><td colspan="6" class="empty muted">Chưa có phát hiện nào</td></tr>  
             {/each}  
@@ -343,7 +383,27 @@
   .num { font-size: 22px; font-weight: 800; }  
   .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }  
   
-    /* Stat card độ mật — tinted card + icon */  
+  /* Verdict banner */  
+  .verdict {  
+    display: flex; align-items: center; justify-content: space-between;  
+    border-radius: 12px; padding: 14px 18px; border: 1px solid transparent;  
+  }  
+  .verdict.good { background: #f0fdf4; border-color: #bbf7d0; }  
+  .verdict.warn { background: #fffbeb; border-color: #fde68a; }  
+  .verdict.bad  { background: #fef2f2; border-color: #fecaca; }  
+  .vtext { display: flex; align-items: baseline; gap: 12px; }  
+  .vlabel { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }  
+  .vvalue { font-size: 20px; font-weight: 800; }  
+  .verdict.good .vvalue { color: #15803d; }  
+  .verdict.warn .vvalue { color: #b45309; }  
+  .verdict.bad  .vvalue { color: #b91c1c; }  
+  .btn-export {  
+    padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;  
+    background: var(--accent); color: #fafafa; border: none; cursor: pointer;  
+  }  
+  .btn-export:hover { background: var(--accent-hover); }  
+  
+  /* Stat card độ mật — tinted card */  
   .case-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }  
   .cstat {  
     display: flex; align-items: center; justify-content: center;  
@@ -376,6 +436,7 @@
   }  
   .tbl td { padding: 9px 10px; border-bottom: 1px solid #f4f4f5; vertical-align: top; }  
   .tbl tbody tr:hover { background: #fafafa; }  
+  .frow.clickable { cursor: pointer; }  
   .path .fname { background: none; border: none; padding: 0; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; text-align: left; }  
   .path .fname:hover { text-decoration: underline; }  
   .path .dir { display: block; font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; word-break: break-all; }  
@@ -383,6 +444,12 @@
   .score {  
     display: inline-block; min-width: 28px; text-align: center;  
     background: var(--accent-soft); border-radius: 6px; font-weight: 700; padding: 2px 6px;  
+  }  
+  .snippet-row td { background: #fafafa; padding: 8px 14px; }  
+  .snippet {  
+    font-size: 12px; color: var(--muted);  
+    border-left: 3px solid var(--accent-soft); padding: 6px 10px; margin: 4px 0;  
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;  
   }  
   .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }  
   .badge.r { background: var(--red-soft); color: var(--red); }  

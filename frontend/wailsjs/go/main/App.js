@@ -10,6 +10,10 @@ export function DeepAvailable() {
   return window['go']['main']['App']['DeepAvailable']();
 }
 
+export function ExportReport() {
+  return window['go']['main']['App']['ExportReport']();
+}
+
 export function GetConfig() {
   return window['go']['main']['App']['GetConfig']();
 }

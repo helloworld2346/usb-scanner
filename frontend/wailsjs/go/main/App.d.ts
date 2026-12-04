@@ -8,6 +8,8 @@ export function CancelScan():Promise<void>;
 
 export function DeepAvailable():Promise<boolean>;
 
+export function ExportReport():Promise<string>;
+
 export function GetConfig():Promise<config.Config>;
 
 export function GetResults():Promise<Record<string, any>>;
