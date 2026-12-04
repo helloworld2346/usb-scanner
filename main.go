@@ -27,9 +27,14 @@ func main() {
 	app := NewApp()
 
 	err = wails.Run(&options.App{
-		Title:  "Secret Mark Scanner",
-		Width:  1100,
-		Height: 720,
+		Title:         "Quét Dấu Mật Tài Liệu",
+		Width:         1100,
+		Height:        720,
+		MinWidth:      1100,
+		MaxWidth:      1100,
+		MinHeight:     720,
+		MaxHeight:     720,
+		DisableResize: true,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
