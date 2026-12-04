@@ -1,55 +1,73 @@
-:root {  
-  --bg: #f1f4f9;  
-  --card: #ffffff;  
-  --card-border: #e4e9f2;  
-  --ink: #101828;  
-  --muted: #667085;  
-  --accent: #4f46e5;  
-  --accent-soft: #eef0ff;  
-  --green: #12b76a;  
-  --green-soft: #e7f8f0;  
-  --red: #f04438;  
-  --red-soft: #feeceb;  
-  --amber: #f79009;  
-  --amber-soft: #fef3e4;  
-  --violet: #7a5af8;  
-  --violet-soft: #f1edff;  
-  --radius: 16px;  
-  --shadow: 0 1px 3px rgba(16,24,40,0.06), 0 4px 16px rgba(16,24,40,0.05);  
-}  
-  
-* { box-sizing: border-box; }  
-body {  
-  margin: 0;  
-  font-family: "Inter", "Segoe UI", -apple-system, sans-serif;  
-  font-size: 14px;  
-  background: var(--bg);  
-  color: var(--ink);  
-  -webkit-font-smoothing: antialiased;  
-}  
-#app { min-height: 100vh; }  
-  
-.card {  
-  background: var(--card);  
-  border: 1px solid var(--card-border);  
-  border-radius: var(--radius);  
-  padding: 22px;  
-  box-shadow: var(--shadow);  
-}  
-  
-input[type="text"] {  
-  background: #f8fafc;  
-  border: 1px solid var(--card-border);  
-  border-radius: 10px;  
-  color: var(--ink);  
-  padding: 10px 14px;  
-  font-size: 13px;  
-  outline: none;  
-  transition: border-color 0.15s, box-shadow 0.15s;  
-}  
-input[type="text"]:focus {  
-  border-color: var(--accent);  
-  box-shadow: 0 0 0 3px var(--accent-soft);  
-}  
-  
-button { font-family: inherit; cursor: pointer; border: 0; border-radius: 10px; transition: all 0.15s; }  
+:root {
+  --bg: #fafafa;
+  --card: #ffffff;
+  --border: #e4e4e7;
+  --text: #18181b;
+  --muted: #71717a;
+
+  --accent: #27272a; /* zinc-800 — nút/nav active */
+  --accent-soft: #e4e4e7; /* zinc-200 */
+  --accent-hover: #3f3f46;
+
+  --sidebar: #18181b; /* zinc-900 */
+  --sidebar-text: #a1a1aa; /* zinc-400 */
+
+  --red: #dc2626;
+  --red-soft: #fee2e2;
+  --amber: #d97706;
+  --amber-soft: #fef3c7;
+  --violet: #52525b;
+  --violet-soft: #e4e4e7; /* badge TUYỆT MẬT → zinc đậm */
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family:
+    "Inter",
+    "Segoe UI",
+    -apple-system,
+    sans-serif;
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+#app {
+  min-height: 100vh;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  padding: 22px;
+  box-shadow: var(--shadow);
+}
+
+input[type="text"] {
+  background: #f8fafc;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  color: var(--ink);
+  padding: 10px 14px;
+  font-size: 13px;
+  outline: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+input[type="text"]:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: 0;
+  border-radius: 10px;
+  transition: all 0.15s;
+}

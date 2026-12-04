@@ -14,50 +14,75 @@
   
 <div class="shell">  
   <header>  
-    <div class="brand">  
-      <img src={logo} alt="logo" />  
-      <div>  
-        <h1>Quét Dấu Mật Tài Liệu</h1>  
-        <p>Kiểm tra tài liệu có dấu mật trên thiết bị USB</p>  
-      </div>  
+    <img src={logo} alt="logo" class="logo" />  
+    <div class="brand-text">  
+      <h1>Quét Dấu Mật Tài Liệu</h1>  
+      <p>Phát hiện dấu hiệu mật trong tài liệu trên ổ đĩa & USB</p>  
     </div>  
-    <nav>  
-      {#each tabs as t}  
-        <button class:active={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>  
-      {/each}  
-    </nav>  
   </header>  
   
+  <nav>  
+    <div class="nav-pill">  
+      {#each tabs as t}  
+        <button class:active={tab === t.id} onclick={() => (tab = t.id)}>  
+          {t.label}  
+        </button>  
+      {/each}  
+    </div>  
+  </nav>  
+  
   <main>  
-  {#if tab === 'scan'}<Scan />  
-  {:else if tab === 'rules'}<Rules />  
-  {:else}<History />{/if}  
-</main>  
+    {#if tab === 'scan'}  
+      <Scan ondone={() => (tab = 'history')} />  
+    {:else if tab === 'rules'}  
+      <Rules />  
+    {:else}  
+      <History />  
+    {/if}  
+  </main>  
 </div>  
   
 <style>  
-  .shell { max-width: 1180px; margin: 0 auto; padding: 24px 28px 48px; }  
+  .shell {  
+    max-width: 1180px; margin: 0 auto;  
+    padding: 24px 28px 48px;  
+    display: flex; flex-direction: column; gap: 20px;  
+  }  
+  
   header {  
-    display: flex; align-items: center; justify-content: space-between;  
-    gap: 20px; flex-wrap: wrap; margin-bottom: 24px;  
+    display: flex; align-items: center; gap: 18px;  
   }  
-  .brand { display: flex; align-items: center; gap: 14px; }  
-  .brand img {  
-    width: 46px; height: 46px; border-radius: 12px;  
-    background: #fff; padding: 5px; box-shadow: var(--shadow);  
+  .logo {  
+    width: 64px; height: 64px; object-fit: contain;  
+    filter: drop-shadow(0 4px 10px rgba(75, 83, 32, 0.25));  
   }  
-  .brand h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.3px; }  
-  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }  
-  nav {  
-    display: flex; gap: 4px; background: var(--card);  
-    border: 1px solid var(--card-border); border-radius: 12px;  
-    padding: 4px; box-shadow: var(--shadow);  
+  .brand-text h1 {  
+    font-size: 24px; font-weight: 800; letter-spacing: -0.3px;  
+    color: var(--text);  
   }  
-  nav button {  
-    padding: 8px 18px; font-size: 13px; font-weight: 600;  
-    color: var(--muted); background: transparent; border-radius: 9px;  
+  .brand-text p {  
+    font-size: 13px; color: var(--muted); margin-top: 3px;  
   }  
-  nav button:hover { color: var(--ink); }  
-  nav button.active { background: var(--accent); color: #fff; }  
+  
+  nav { display: flex; justify-content: center; }  
+  .nav-pill {  
+    display: flex; gap: 4px;  
+    background: #fff; padding: 5px;  
+    border-radius: 999px;  
+    border: 1px solid #e5e9f2;  
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);  
+  }  
+  .nav-pill button {  
+    padding: 8px 26px; font-size: 14px; font-weight: 600;  
+    color: var(--muted); background: none;  
+    border-radius: 999px;  
+    transition: all 0.18s;  
+  }  
+  .nav-pill button:hover { color: var(--accent); }  
+  .nav-pill button.active {  
+    background: var(--accent); color: #fff;  
+    box-shadow: 0 2px 8px rgba(75, 83, 32, 0.35);  
+  }  
+  
   main { display: flex; flex-direction: column; gap: 16px; }  
 </style>  

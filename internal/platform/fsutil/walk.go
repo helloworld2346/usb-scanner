@@ -26,37 +26,28 @@ type WalkOptions struct {
 	Seen          map[string]int64 // checkpoint path -> mtime; nil = quét hết
 }
 
-// DefaultSkipDirs thư mục hệ thống/rác — bỏ qua hoàn toàn khi walk,
-// kể cả khi nằm trong ổ được chọn. Port từ bản cũ.
 var DefaultSkipDirs = map[string]bool{
-	"$recycle.bin":              true,
-	"system volume information": true,
-	"windows":                   true,
-	"program files":             true,
-	"program files (x86)":       true,
-	"programdata":               true,
-	"recovery":                  true,
-	"msocache":                  true,
-	"perflogs":                  true,
-	"intel":                     true,
-	"appdata":                   true,
-	"node_modules":              true,
-	".git":                      true,
-	".svn":                      true,
-	"__macosx":                  true,
-	".spotlight-v100":           true,
-	".trashes":                  true,
-	".fseventsd":                true,
-	".documentrevisions-v100":   true,
-	".temporaryitems":           true,
-	"library":                   true, // macOS system
-	"system":                    true, // macOS /System
-	"private":                   true, // macOS /private
-	"dev":                       true,
-	"proc":                      true,
-	"sys":                       true,
-	"run":                       true,
-	"snap":                      true,
+	// Windows
+	"windows": true, "program files": true, "program files (x86)": true,
+	"programdata": true, "$recycle.bin": true, "system volume information": true,
+	"recovery": true, "perflogs": true, "appdata": true, "msocache": true,
+	"intel": true, "boot": true, "config.msi": true,
+
+	// macOS system
+	"system": true, "private": true, "usr": true, "library": true,
+	"bin": true, "sbin": true, "etc": true, "var": true, "opt": true,
+	"cores": true, "dev": true, "net": true, "home": true,
+	".trash": true, ".spotlight-v100": true, ".fseventsd": true,
+	".documentrevisions-v100": true, ".temporaryitems": true,
+	".vol": true, ".file": true, ".pkinstallsandboxmanager": true,
+	".mbdatainstaller": true, ".osanalytics": true,
+
+	// Linux
+	"proc": true, "sys": true, "run": true, "tmp": true,
+	"snap": true, "lost+found": true,
+
+	"node_modules": true, ".git": true, ".svn": true,
+	"pkg": true, // go/pkg/mod — testdata của thư viện gây EXTRACT_FAILED noise
 }
 
 // Walk duyệt roots, gom kết quả vào slice (giữ để tương thích).

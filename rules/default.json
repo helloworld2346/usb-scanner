@@ -165,11 +165,10 @@
     },
     {
       "id": "r16",
-      "pattern": "(^|[^A-ZÀ-ỸĐ])(TuM|TM)([^A-ZÀ-ỸĐa-zà-ỹđ]|$)",
+      "pattern": "(\\(|\\[|/|-)\\s*(TM|TuM)\\s*(\\)|\\]|/|-)|(^|[^A-ZÀ-ỸĐa-zà-ỹđ])(TM|TuM)\\s*(Mật|MAT)",
       "is_regex": true,
       "type": "text",
-      "case_sensitive": true,
-      "score": 10,
+      "score": 30,
       "case": "MAT"
     }
   ]
