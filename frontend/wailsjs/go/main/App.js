@@ -50,8 +50,8 @@ export function SaveRules(arg1) {
   return window['go']['main']['App']['SaveRules'](arg1);
 }
 
-export function StartScan(arg1) {
-  return window['go']['main']['App']['StartScan'](arg1);
+export function StartScan(arg1, arg2) {
+  return window['go']['main']['App']['StartScan'](arg1, arg2);
 }
 
 export function ValidateRule(arg1) {

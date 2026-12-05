@@ -39,6 +39,7 @@
       saving = false
     }
   }
+
 </script>
 
 {#if loading}
@@ -85,7 +86,8 @@
       <div class="field">
         <label for="scan-scope">Phạm vi quét</label>
         <select id="scan-scope" bind:value={cfg.Scan.ScanScope}>
-          <option value="header">Header — đầu và cuối trang</option>
+          <option value="first_page">Chỉ trang đầu</option>
+          <option value="header_footer">Trang đầu và trang cuối</option>
           <option value="full">Full — toàn bộ trang</option>
         </select>
         <small>Áp dụng khi trích xuất nội dung PDF/OCR.</small>
@@ -121,10 +123,13 @@
 
     <div class="footer">
       {#if msg}<p class="msg" class:success={msgType === 'success'} class:error={msgType === 'error'}>{msg}</p>{/if}
-      <button class="btn primary" onclick={save} disabled={saving}>
-        {#if saving}<span class="spinner"></span>{/if}
-        {saving ? 'Đang lưu…' : 'Lưu cài đặt'}
-      </button>
+      <div class="save-area">
+        <button class="btn primary" onclick={save} disabled={saving}>
+          {#if saving}<span class="spinner"></span>{/if}
+          {saving ? 'Đang lưu…' : 'Lưu cài đặt'}
+        </button>
+        <small>Thay đổi ảnh hưởng đến kết quả sẽ làm checkpoint mất hiệu lực; lượt quét sau sẽ quét lại toàn bộ.</small>
+      </div>
     </div>
   </section>
 {:else}
@@ -177,6 +182,8 @@
   .check-copy { display: flex; flex-direction: column; gap: 3px; }
   .check-copy strong { color: var(--text); font-size: 12px; }
   .footer { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 16px; margin-top: 22px; }
+  .save-area { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .save-area small { max-width: 360px; color: var(--muted); font-size: 10px; line-height: 1.4; text-align: right; }
   .msg { margin: 0; color: var(--muted); font-size: 12px; }
   .msg.success { color: #15803d; }
   .msg.error { color: var(--red); }
@@ -198,7 +205,9 @@
   @media (max-width: 560px) {
     .grid, .checks { grid-template-columns: 1fr; }
     .section-title { align-items: flex-start; flex-direction: column; gap: 3px; }
-    .footer { align-items: flex-start; flex-direction: column-reverse; }
+    .footer { align-items: stretch; flex-direction: column-reverse; }
+    .save-area { align-items: stretch; }
+    .save-area small { max-width: none; text-align: left; }
     .btn.primary { width: 100%; }
   }
 </style>

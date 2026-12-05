@@ -1,12 +1,42 @@
 <script>  
   import { onMount } from 'svelte'  
-  import { ListDrives, DeepAvailable, StartScan, CancelScan, PickDirectory, GetResults, OpenPath, ExportReport } from '../../wailsjs/go/main/App'  
+  import { ListDrives, DeepAvailable, GetConfig, StartScan, CancelScan, PickDirectory, GetResults, OpenPath, ExportReport } from '../../wailsjs/go/main/App'
   import { EventsOn } from '../../wailsjs/runtime/runtime'  
   
+  const extensionGroups = [
+    {
+      label: 'Tài liệu',
+      extensions: [
+        { value: 'pdf', label: 'PDF' },
+        { value: 'doc', label: 'Word DOC' },
+        { value: 'docx', label: 'Word DOCX' },
+        { value: 'xls', label: 'Excel XLS' },
+        { value: 'xlsx', label: 'Excel XLSX' },
+        { value: 'ppt', label: 'PowerPoint PPT' },
+        { value: 'pptx', label: 'PowerPoint PPTX' },
+      ],
+    },
+    {
+      label: 'Hình ảnh',
+      deep: true,
+      extensions: [
+        { value: 'png', label: 'PNG' },
+        { value: 'jpg', label: 'JPG' },
+        { value: 'jpeg', label: 'JPEG' },
+        { value: 'tif', label: 'TIF' },
+        { value: 'tiff', label: 'TIFF' },
+        { value: 'bmp', label: 'BMP' },
+        { value: 'gif', label: 'GIF' },
+      ],
+    },
+  ]
+
   let { ondone } = $props()  
   
   let drives = $state([])  
   let selected = $state([])  
+  let selectedExtensions = $state([])
+  let scanError = $state('')
   let deepOk = $state(false)  
   let scanning = $state(false)  
   let progress = $state({ total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0, collecting: false })  
@@ -18,8 +48,10 @@
   let errors = $state([])  
   let filter = $state('')  
   let lastFindingCount = 0  
+  let expanded = $state(null)
   
   let collecting = $derived(scanning && (progress.collecting || progress.total === 0))  
+  let selectedExtensionCount = $derived(selectedExtensions.length)
   let pct = $derived.by(() => {  
     const deepTotal = progress.deep_total || 0  
     const deepDone = deepTotal - (progress.deep_queue || 0)  
@@ -39,8 +71,25 @@
   })  
   
   onMount(async () => {  
-    drives = (await ListDrives()) || []  
-    deepOk = await DeepAvailable()  
+    try {
+      drives = (await ListDrives()) || []
+    } catch (e) {
+      scanError = 'Không tải được danh sách ổ đĩa: ' + e
+    }
+    try {
+      deepOk = await DeepAvailable()
+    } catch (e) {
+      deepOk = false
+    }
+    try {
+      const cfg = await GetConfig()
+      const configuredExtensions = cfg?.Scan?.Extensions || []
+      selectedExtensions = deepOk
+        ? configuredExtensions
+        : configuredExtensions.filter(extension => !['png', 'jpg', 'jpeg', 'tif', 'tiff', 'bmp', 'gif'].includes(extension))
+    } catch (e) {
+      scanError = 'Không tải được cấu hình loại tệp: ' + e
+    }
     await loadResults()  
   
     EventsOn('scan:progress', (p) => {  
@@ -77,14 +126,29 @@
     if (scanning) return  
     selected = selected.includes(d) ? selected.filter(x => x !== d) : [...selected, d]  
   }  
+
+  function toggleExtension(extension, checked) {
+    selectedExtensions = checked
+      ? [...new Set([...selectedExtensions, extension])]
+      : selectedExtensions.filter(value => value !== extension)
+    scanError = ''
+  }
   
   async function pickDir() {  
     const dir = await PickDirectory()  
     if (dir && !selected.includes(dir)) selected = [...selected, dir]  
   }  
   
-  function start() {  
-    if (selected.length === 0) return  
+  async function start() {
+    if (selected.length === 0) {
+      scanError = 'Chọn ít nhất một ổ đĩa hoặc thư mục.'
+      return
+    }
+    if (selectedExtensions.length === 0) {
+      scanError = 'Chọn ít nhất một loại tệp để quét.'
+      return
+    }
+    scanError = ''
     scanning = true  
     elapsed = 0  
     lastDuration = null  
@@ -94,7 +158,15 @@
     lastFindingCount = 0  
     progress = { total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0, collecting: true }  
     timer = setInterval(() => elapsed++, 1000)  
-    StartScan(selected)  
+    try {
+      await StartScan(selected, selectedExtensions)
+    } catch (e) {
+      scanning = false
+      progress = { ...progress, collecting: false }
+      clearInterval(timer)
+      timer = null
+      scanError = 'Không thể bắt đầu quét: ' + e
+    }
   }  
   
   function stop() { CancelScan() }  
@@ -134,6 +206,30 @@
 <div class="scan-grid">  
   <!-- Cột trái: chọn ổ + tiến trình -->  
   <div class="col-side">  
+    <div class="card progress-card">
+      <div class="card-head"><h2>Tiến trình</h2><span class="progress-pct">{collecting ? 'Đang chuẩn bị' : pct + '%'}</span></div>
+      <div class="bar" class:indet={collecting}><div class="fill" style="width:{collecting ? 30 : pct}%"></div></div>
+      <div class="pmeta">
+        {#if collecting}
+          <span>Đang thu thập file…</span>
+        {:else}
+          <span>{progress.scanned}/{progress.total} tệp
+            {#if progress.deep_total > 0} · OCR {progress.deep_total - progress.deep_queue}/{progress.deep_total}{/if}
+          </span>
+        {/if}
+        <span>{elapsed}s</span>
+      </div>
+      {#if lastDuration != null}
+        <div class="done-note">Hoàn tất trong {lastDuration}s — xem tab Lịch sử để mở report.</div>
+      {/if}
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="num">{progress.scanned}</div><div class="lbl">Đã quét</div></div>
+      <div class="stat" class:alert={progress.findings > 0}><div class="num">{progress.findings}</div><div class="lbl">Phát hiện</div></div>
+      <div class="stat"><div class="num">{errors.length}</div><div class="lbl">Lỗi</div></div>
+    </div>
+
     <div class="card">  
       <div class="card-head">  
         <h2>Nguồn quét</h2>  
@@ -149,6 +245,8 @@
             <span class="dpath">{d.path}</span>  
             {#if d.label}<span class="dlabel">{d.label}</span>{/if}  
           </button>  
+        {:else}
+          <p class="drive-empty">Không tìm thấy ổ đĩa.</p>
         {/each}  
       </div>  
   
@@ -163,39 +261,62 @@
           {/each}  
         </div>  
       {/if}  
+
+      <details class="filetypes">
+        <summary>
+          <span class="types-summary-copy">
+            <strong>Loại tệp cần quét</strong>
+            <small title={selectedExtensions.map(value => '.' + value).join(', ')}>
+              {selectedExtensions.length ? selectedExtensions.map(value => '.' + value).join(', ') : 'Chưa chọn định dạng'}
+            </small>
+          </span>
+          <span class="type-count">{selectedExtensionCount}</span>
+          <span class="type-chevron" aria-hidden="true">⌄</span>
+        </summary>
+        {#each extensionGroups as group}
+          <section class="type-group">
+            <div class="type-group-head">
+              <h3>{group.label}</h3>
+              {#if group.deep && !deepOk}<span class="type-warning">OCR chưa sẵn sàng</span>{/if}
+            </div>
+            <div class="type-options">
+              {#each group.extensions as extension}
+                <label
+                  class="type-option"
+                  class:selected={selectedExtensions.includes(extension.value)}
+                  class:unavailable={group.deep && !deepOk}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedExtensions.includes(extension.value)}
+                    disabled={scanning || (group.deep && !deepOk && !selectedExtensions.includes(extension.value))}
+                    onchange={(event) => toggleExtension(extension.value, event.currentTarget.checked)}
+                  />
+                  <span class="type-extension">{extension.value}</span>
+                </label>
+              {/each}
+            </div>
+          </section>
+        {/each}
+        <p class="type-note">
+          {#if deepOk}
+            Hình ảnh sẽ được kiểm tra bằng OCR.
+          {:else}
+            Hình ảnh cần công cụ quét sâu/OCR; hiện chưa khả dụng.
+          {/if}
+        </p>
+      </details>
   
       <div class="actions">  
         {#if !scanning}  
-          <button class="btn primary" onclick={start} disabled={selected.length === 0}>Bắt đầu quét</button>  
+          <button class="btn primary" onclick={start} disabled={selected.length === 0 || selectedExtensionCount === 0}>Bắt đầu quét</button>
         {:else}  
           <button class="btn danger" onclick={stop}>Dừng quét</button>  
         {/if}  
       </div>  
-    </div>  
+      {#if scanError}<p class="scan-error" role="alert">{scanError}</p>{/if}
+    </div>
   
-    <div class="card">  
-      <div class="card-head"><h2>Tiến trình</h2></div>  
-      <div class="bar" class:indet={collecting}><div class="fill" style="width:{collecting ? 30 : pct}%"></div></div>  
-      <div class="pmeta">  
-        {#if collecting}  
-          <span>Đang thu thập file…</span>  
-        {:else}  
-          <span>{progress.scanned}/{progress.total} tệp  
-            {#if progress.deep_total > 0} · OCR {progress.deep_total - progress.deep_queue}/{progress.deep_total}{/if}  
-          </span>  
-        {/if}  
-        <span>{collecting ? '' : pct + '% · '}{elapsed}s</span>  
-      </div>  
-      {#if lastDuration != null}  
-        <div class="done-note">Hoàn tất trong {lastDuration}s — xem tab Lịch sử để mở report.</div>  
-      {/if}  
-    </div>  
-  
-    <div class="stats">  
-      <div class="stat"><div class="num">{progress.scanned}</div><div class="lbl">Đã quét</div></div>  
-      <div class="stat" class:alert={progress.findings > 0}><div class="num">{progress.findings}</div><div class="lbl">Phát hiện</div></div>  
-      <div class="stat"><div class="num">{errors.length}</div><div class="lbl">Lỗi</div></div>  
-    </div>  
   </div>  
   
   <!-- Cột phải: verdict + stat độ mật + kết quả -->  
@@ -282,11 +403,11 @@
   
 <style>  
   .scan-grid {  
-    display: grid; grid-template-columns: 300px 1fr; gap: 16px;  
-    align-items: start;  
+    display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px;
+    align-items: start;
   }  
-  .col-side { display: flex; flex-direction: column; gap: 16px; }  
-  .col-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }  
+  .col-side { display: flex; flex-direction: column; gap: 14px; }
+  .col-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   
   .card {  
     background: var(--card); border: 1px solid var(--border);  
@@ -309,7 +430,14 @@
   }  
   .chip.ok { background: #dcfce7; color: #15803d; }  
   
-  .drives { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }  
+  .drives {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 7px;
+    max-height: 150px;
+    overflow-y: auto;
+  }
+  .drive-empty { margin: 0; padding: 14px 8px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 12px; text-align: center; }
   .drive {  
     display: flex; align-items: center; justify-content: space-between; gap: 8px;  
     padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);  
@@ -321,6 +449,40 @@
   .drive:disabled { opacity: 0.55; }  
   .dpath { font-family: ui-monospace, monospace; }  
   .dlabel { font-size: 11px; color: var(--muted); }  
+
+  .progress-card { position: sticky; top: 0; z-index: 4; box-shadow: 0 3px 12px rgba(15,23,42,.08); }
+  .progress-card .card-head { margin-bottom: 10px; }
+  .progress-pct { color: var(--accent); font-size: 11px; font-weight: 700; }
+  .filetypes { margin-top: 13px; border-top: 1px solid var(--border); }
+  .filetypes > summary {
+    display: flex; align-items: center; gap: 9px; padding: 11px 1px 2px;
+    list-style: none; cursor: pointer;
+  }
+  .filetypes > summary::-webkit-details-marker { display: none; }
+  .types-summary-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+  .types-summary-copy strong { color: var(--text); font-size: 12px; }
+  .types-summary-copy small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  .type-count { display: grid; width: 24px; height: 24px; flex: 0 0 24px; place-items: center; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 800; }
+  .type-chevron { color: var(--muted); font-size: 16px; transition: transform .15s; }
+  .filetypes[open] .type-chevron { transform: rotate(180deg); }
+  .type-group { margin-top: 12px; }
+  .type-group + .type-group { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--border); }
+  .type-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .type-group h3 { margin: 0; color: var(--text); font-size: 11px; font-weight: 700; }
+  .type-warning { color: var(--amber); font-size: 9px; font-weight: 700; }
+  .type-options { display: flex; flex-wrap: wrap; gap: 6px; }
+  .type-option {
+    display: flex; min-width: 0; min-height: 32px; align-items: center; justify-content: center; gap: 5px;
+    padding: 5px 4px; border: 1px solid var(--border); border-radius: 8px;
+    background: #fff; color: var(--muted); cursor: pointer; transition: .15s;
+  }
+  .type-option:hover:not(.unavailable):not(:has(input:disabled)) { border-color: #94a3b8; }
+  .type-option.selected { border-color: #94a3b8; background: #f1f5f9; color: var(--text); }
+  .type-option input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
+  .type-extension { font-size: 10px; font-weight: 700; }
+  .type-option.unavailable { cursor: not-allowed; opacity: .48; }
+  .type-note { margin: 10px 0 0; color: var(--muted); font-size: 10px; line-height: 1.4; }
+  .scan-error { margin: 10px 0 0; color: var(--red); font-size: 11px; line-height: 1.4; }
   
   .sel-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }  
   .sel {  
@@ -419,4 +581,18 @@
   .muted { color: var(--muted); }  
   .err-card summary { font-size: 14px; font-weight: 700; cursor: pointer; }  
   .err-card .tbl { margin-top: 10px; }  
+
+  @media (max-width: 900px) {
+    .scan-grid { grid-template-columns: 1fr; }
+    .col-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .stats { grid-column: 1 / -1; }
+    .drives { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  }
+  @media (max-width: 560px) {
+    .col-side { display: flex; }
+    .case-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats { gap: 7px; }
+    .stat { padding: 9px 5px; }
+    .num { font-size: 19px; }
+  }
 </style>  

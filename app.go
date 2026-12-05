@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -124,13 +125,13 @@ func (a *App) ListDrives() []drive.Drive { return drive.List() }
 func (a *App) DeepAvailable() bool { return deep.Available() }
 
 // configHashParts các field ảnh hưởng kết quả — đổi -> checkpoint invalidate.
-func (a *App) configHashParts() []string {
+func (a *App) configHashParts(extensions []string) []string {
 	return []string{
 		a.cfg.Scan.Mode,
 		a.cfg.Scan.ScanScope,
 		a.cfg.Rules.Case,
 		a.cfg.Rules.Dir,
-		strings.Join(a.cfg.Scan.Extensions, ","),
+		strings.Join(extensions, ","),
 		fmt.Sprint(a.cfg.MinScore()),
 		fmt.Sprint(a.cfg.Scan.MaxFileSizeMB),
 		fmt.Sprint(a.cfg.Scan.IncludeHidden),
@@ -139,12 +140,45 @@ func (a *App) configHashParts() []string {
 	}
 }
 
-// StartScan bắt đầu quét roots; progress qua event "scan:progress".
-func (a *App) StartScan(roots []string) error {
+var supportedScanExtensions = map[string]struct{}{
+	"pdf": {}, "doc": {}, "docx": {}, "xls": {}, "xlsx": {}, "ppt": {}, "pptx": {},
+	"png": {}, "jpg": {}, "jpeg": {}, "tif": {}, "tiff": {}, "bmp": {}, "gif": {},
+}
+
+func normalizeScanExtensions(extensions []string) ([]string, error) {
+	normalized := make([]string, 0, len(extensions))
+	seen := make(map[string]struct{}, len(extensions))
+	for _, extension := range extensions {
+		extension = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(extension), "."))
+		if _, ok := supportedScanExtensions[extension]; !ok {
+			return nil, fmt.Errorf("định dạng tệp không được hỗ trợ: %q", extension)
+		}
+		if _, ok := seen[extension]; ok {
+			continue
+		}
+		seen[extension] = struct{}{}
+		normalized = append(normalized, extension)
+	}
+	if len(normalized) == 0 {
+		return nil, fmt.Errorf("chọn ít nhất một loại tệp để quét")
+	}
+	sort.Strings(normalized)
+	return normalized, nil
+}
+
+// StartScan starts a scan using the selected roots and file extensions.
+func (a *App) StartScan(roots []string, extensions []string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.cancel != nil {
 		return nil // đang chạy
+	}
+	if a.cfg == nil {
+		return fmt.Errorf("config chưa được khởi tạo")
+	}
+	extensions, err := normalizeScanExtensions(extensions)
+	if err != nil {
+		return err
 	}
 	lib, err := rules.Load(a.cfg.Rules.Dir, rulesEmbed, a.cfg.Rules.Case)
 	if err != nil {
@@ -152,6 +186,7 @@ func (a *App) StartScan(roots []string) error {
 	}
 	engineCfg := *a.cfg
 	engineCfg.Report.OutputDir = a.outDir()
+	engineCfg.Scan.Extensions = extensions
 	eng := engine.New(&engineCfg, lib)
 	a.engine = eng
 	ctx, cancel := context.WithCancel(context.Background())
@@ -163,7 +198,7 @@ func (a *App) StartScan(roots []string) error {
 		// checkpoint: resume chỉ quét file mới/đổi (spec §7)
 		outDir := a.outDir()
 		cpPath := filepath.Join(outDir, "checkpoint.json")
-		hash := history.ConfigHash(a.configHashParts()...)
+		hash := history.ConfigHash(a.configHashParts(extensions)...)
 		seen := history.Load(cpPath).ValidFor(hash)
 		go a.emitProgress()
 		deepJobs := eng.Scan(ctx, roots, seen)
@@ -266,6 +301,9 @@ func (a *App) ListRules() ([]rules.Rule, error) {
 
 // rulesFile resolves the disk override for the default rule set.
 func (a *App) rulesFile() string {
+	if a.cfg == nil {
+		return filepath.Join(exeDir(), "rules", "default.json")
+	}
 	if drive.IsRemovable(a.cfg.ExeDir) {
 		return filepath.Join(userDataDir(), "rules", "default.json")
 	}
@@ -278,6 +316,9 @@ func (a *App) rulesFile() string {
 
 // SaveRules writes the complete rule set to disk so subsequent scans use it.
 func (a *App) SaveRules(list []rules.Rule) error {
+	if a.cfg == nil {
+		return fmt.Errorf("config chưa được khởi tạo")
+	}
 	for i := range list {
 		if err := rules.Validate(list[i]); err != nil {
 			return err
@@ -313,6 +354,12 @@ func (a *App) ValidateRule(r rules.Rule) string {
 
 // SaveConfig writes config.yaml and applies the new configuration immediately.
 func (a *App) SaveConfig(c *config.Config) error {
+	if a.cfg == nil {
+		return fmt.Errorf("config chưa được khởi tạo")
+	}
+	if c == nil {
+		return fmt.Errorf("config không được để trống")
+	}
 	data, err := yaml.Marshal(c)
 	if err != nil {
 		return err
