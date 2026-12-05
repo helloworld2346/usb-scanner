@@ -1,6 +1,7 @@
 <script>  
   import { onMount } from 'svelte'  
   import { ListRules, SaveRules, ValidateRule } from '../../wailsjs/go/main/App'
+  import NumberInput from '../components/NumberInput.svelte'
   
   let rules = $state([])  
   let testText = $state('')  
@@ -158,7 +159,12 @@
     <div class="card-head">  
       <input class="search" bind:value={search} placeholder="Tìm theo ID hoặc pattern…" />  
       <span class="muted count">{filtered.length}/{rules.length}</span>  
-      <button class="btn primary" onclick={newRule}>+ Thêm rule</button>
+      <button class="btn primary add-rule" type="button" onclick={newRule}>
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        Thêm quy tắc
+      </button>
     </div>  
   
     <div class="tbl-wrap">  
@@ -200,34 +206,68 @@
 
 {#if editing}
   <div class="overlay" role="presentation">
-    <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
-      <h3>{rules.some(r => r.id === editing.id) ? 'Sửa' : 'Thêm'} rule</h3>
-      <label>ID <input type="text" bind:value={editing.id} /></label>
-      <label>Pattern <input type="text" bind:value={editing.pattern} /></label>
-      <div class="row">
-        <label>Điểm <input type="number" bind:value={editing.score} /></label>
-        <label>Độ mật
-          <select bind:value={editing.case}>
-            <option value="MAT">MẬT</option>
-            <option value="TOI_MAT">TỐI MẬT</option>
-            <option value="TUYET_MAT">TUYỆT MẬT</option>
-            <option value="NGHI_NGO">NGHI NGỜ</option>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rule-dialog-title" tabindex="-1">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">QUY TẮC PHÁT HIỆN</span>
+          <h3 id="rule-dialog-title">{rules.some(r => r.id === editing.id) ? 'Chỉnh sửa quy tắc' : 'Thêm quy tắc mới'}</h3>
+          <p>Thiết lập mẫu nội dung và mức độ để nhận diện.</p>
+        </div>
+        <button class="close" type="button" aria-label="Đóng" onclick={() => editing = null}>×</button>
+      </div>
+
+      <div class="form-grid">
+        <label class="field">Mã quy tắc
+          <input type="text" bind:value={editing.id} placeholder="VD: stamp_secret" />
+        </label>
+        <label class="field">Loại quy tắc
+          <select bind:value={editing.type}>
+            <option value="text">Văn bản</option>
+            <option value="stamp">Dấu / con dấu</option>
           </select>
         </label>
+        <label class="field full">Pattern
+          <input type="text" bind:value={editing.pattern} placeholder="Nhập từ khoá hoặc biểu thức cần tìm" />
+        </label>
+        <label class="field">Điểm
+          <NumberInput bind:value={editing.score} label="Điểm quy tắc" />
+        </label>
+        <label class="field">Mức độ
+          <select bind:value={editing.case}>
+            <option value="MAT">Mật</option>
+            <option value="TOI_MAT">Tối mật</option>
+            <option value="TUYET_MAT">Tuyệt mật</option>
+            <option value="NGHI_NGO">Nghi ngờ</option>
+          </select>
+        </label>
+        <label class="field full">Từ loại trừ <span class="optional">Không bắt buộc</span>
+          <input type="text" value={(editing.exclude || []).join('; ')}
+            placeholder="Các từ ngăn nhận diện nhầm, phân cách bằng dấu chấm phẩy"
+            oninput={(e) => editing.exclude = e.target.value.split(';').map(s => s.trim()).filter(Boolean)} />
+        </label>
       </div>
-      <div class="row checks">
-        <label><input type="checkbox" bind:checked={editing.is_regex} /> Regex</label>
-        <label><input type="checkbox" bind:checked={editing.case_sensitive} /> Phân biệt hoa thường</label>
-        <label><input type="checkbox" checked={editing.requires === 'ocr'} onchange={(e) => editing.requires = e.target.checked ? 'ocr' : ''} /> Chỉ OCR</label>
+
+      <div class="rule-options">
+        <label class="option">
+          <input type="checkbox" bind:checked={editing.is_regex} />
+          <span><strong>Biểu thức chính quy</strong><small>Diễn giải pattern như regex.</small></span>
+        </label>
+        <label class="option">
+          <input type="checkbox" bind:checked={editing.case_sensitive} />
+          <span><strong>Phân biệt hoa thường</strong><small>Chỉ khớp đúng kiểu chữ.</small></span>
+        </label>
+        <label class="option">
+          <input type="checkbox" checked={editing.requires === 'ocr'} onchange={(e) => editing.requires = e.target.checked ? 'ocr' : ''} />
+          <span><strong>Chỉ áp dụng cho OCR</strong><small>Bỏ qua văn bản trích xuất trực tiếp.</small></span>
+        </label>
       </div>
-      <label>Exclude (phân cách bởi dấu ;)
-        <input type="text" value={(editing.exclude || []).join('; ')}
-          oninput={(e) => editing.exclude = e.target.value.split(';').map(s => s.trim()).filter(Boolean)} />
-      </label>
-      {#if formErr}<p class="err">{formErr}</p>{/if}
-      <div class="actions">
-        <button class="btn ghost" onclick={() => editing = null}>Hủy</button>
-        <button class="btn primary" onclick={saveEdit} disabled={saving}>Lưu</button>
+
+      {#if formErr}<p class="err" role="alert">{formErr}</p>{/if}
+      <div class="modal-footer">
+        <button class="btn ghost" type="button" onclick={() => editing = null}>Hủy</button>
+        <button class="btn primary" type="button" onclick={saveEdit} disabled={saving}>
+          {saving ? 'Đang lưu…' : 'Lưu quy tắc'}
+        </button>
       </div>
     </div>
   </div>
@@ -334,17 +374,51 @@
   .ops { white-space: nowrap; }
   .lnk { background: none; color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 6px; }
   .lnk.danger { color: var(--red); }
-  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.4); display: flex; align-items: center; justify-content: center; z-index: 50; }
-  .modal { background: var(--card); border-radius: 14px; padding: 22px; width: 440px; display: flex; flex-direction: column; gap: 12px; }
-  .modal h3 { margin: 0; font-size: 16px; }
-  .modal label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
-  .modal input[type="text"], .modal input[type="number"], .modal select { padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
-  .modal .row { display: flex; gap: 12px; }
-  .modal .row label { flex: 1; }
-  .modal .checks { flex-direction: row; }
-  .modal .checks label { flex-direction: row; align-items: center; gap: 6px; }
-  .err { color: var(--red); font-size: 12px; margin: 0; }
-  .actions { display: flex; justify-content: flex-end; gap: 8px; }
-  .actions .btn { width: auto; }
-  .actions .btn.ghost { width: auto; margin-top: 0; padding: 8px 14px; }
+  .add-rule {
+    display: inline-flex; height: 38px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 7px;
+    padding: 0 14px; border-radius: 9px; background: var(--accent); color: #fff;
+    font-size: 12px; font-weight: 700; box-shadow: 0 2px 4px rgba(15,23,42,.12);
+  }
+  .add-rule:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  .add-rule svg { width: 16px; height: 16px; }
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.48); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+  .modal { width: min(100%, 620px); max-height: min(90vh, 760px); overflow-y: auto; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 24px 70px rgba(15,23,42,.22); display: flex; flex-direction: column; gap: 20px; }
+  .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .eyebrow { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .9px; }
+  .modal h3 { margin: 5px 0 4px; color: var(--text); font-size: 19px; font-weight: 800; }
+  .modal-head p { margin: 0; color: var(--muted); font-size: 12px; }
+  .close { width: 32px; height: 32px; flex: 0 0 32px; background: #f1f5f9; color: var(--muted); font-size: 22px; line-height: 1; }
+  .close:hover { background: var(--accent-soft); color: var(--text); }
+  .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .field { display: flex; min-width: 0; flex-direction: column; gap: 7px; color: var(--text); font-size: 12px; font-weight: 700; }
+  .field.full { grid-column: 1 / -1; }
+  .field input[type="text"], .field select { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 9px; background: #f8fafc; color: var(--text); font: inherit; font-size: 13px; font-weight: 400; outline: none; transition: border-color .15s, box-shadow .15s; }
+  .field input[type="text"]:focus, .field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .field input::placeholder { color: #94a3b8; font-weight: 400; }
+  .optional { color: var(--muted); font-size: 10px; font-weight: 500; }
+  .rule-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .option { display: flex; align-items: flex-start; gap: 9px; min-width: 0; padding: 11px; border: 1px solid var(--border); border-radius: 10px; background: #fff; cursor: pointer; }
+  .option input { width: 15px; height: 15px; flex: 0 0 15px; margin: 1px 0 0; accent-color: var(--accent); }
+  .option span { display: flex; flex-direction: column; gap: 4px; }
+  .option strong { color: var(--text); font-size: 11px; line-height: 1.3; }
+  .option small { color: var(--muted); font-size: 10px; line-height: 1.35; }
+  .err { margin: -6px 0 0; color: var(--red); font-size: 12px; }
+  .modal-footer { display: flex; justify-content: flex-end; gap: 9px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .modal-footer .btn { width: auto; height: 40px; padding: 0 16px; font-size: 12px; font-weight: 700; }
+  .modal-footer .btn.primary { background: var(--accent); color: #fff; }
+  .modal-footer .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .modal-footer .btn.ghost { background: #fff; border: 1px solid var(--border); color: var(--text); }
+  .modal-footer .btn.ghost:hover { border-color: #cbd5e1; background: #f8fafc; }
+  @media (max-width: 600px) {
+    .modal { padding: 18px; }
+    .rule-options { grid-template-columns: 1fr; }
+    .card-head { flex-wrap: wrap; }
+    .card-head .search { flex: 1 1 100%; max-width: none; }
+    .card-head .count { margin-left: 0; }
+    .add-rule { margin-left: auto; }
+  }
+  @media (max-width: 420px) {
+    .form-grid { grid-template-columns: 1fr; }
+    .field.full { grid-column: auto; }
+  }
 </style>  

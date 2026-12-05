@@ -60,7 +60,17 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	cfgPath := filepath.Join(exeDir(), "configs", "config.yaml")
-	cfg, err := config.Load(cfgPath)
+	cfgPaths := []string{cfgPath}
+	if drive.IsRemovable(exeDir()) {
+		cfgPaths = append([]string{filepath.Join(userDataDir(), "configs", "config.yaml")}, cfgPaths...)
+	}
+	var cfg *config.Config
+	for _, path := range cfgPaths {
+		cfg, err = config.Load(path)
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
 		cfg, err = config.Parse(defaultConfigYAML)
 	}
@@ -68,23 +78,40 @@ func (a *App) startup(ctx context.Context) {
 		log("config err: " + err.Error())
 		return
 	}
+	if drive.IsRemovable(cfg.ExeDir) {
+		localRulesDir := filepath.Join(userDataDir(), "rules")
+		if _, err := os.Stat(filepath.Join(localRulesDir, "default.json")); err == nil {
+			cfg.Rules.Dir = localRulesDir
+		}
+	}
 	a.cfg = cfg
 	log("config ok exeDir=" + cfg.ExeDir)
+}
+
+func userDataDir() string {
+	base, err := os.UserCacheDir()
+	if err != nil {
+		base = os.TempDir()
+	}
+	return filepath.Join(base, "usb-scanner", "scanner")
 }
 
 // outDir report/checkpoint: exe trên USB -> ghi vào máy, không ghi USB.
 func (a *App) outDir() string {
 	if a.cfg == nil {
-		return filepath.Join(os.TempDir(), "usb-scanner", "scanner")
+		return userDataDir()
 	}
 	if drive.IsRemovable(a.cfg.ExeDir) {
-		base, err := os.UserCacheDir()
-		if err != nil {
-			base = os.TempDir()
-		}
-		return filepath.Join(base, "usb-scanner", "scanner")
+		return userDataDir()
 	}
 	return config.OutputDir(a.cfg.ExeDir, a.cfg.Report.OutputDir)
+}
+
+func (a *App) configFile() string {
+	if a.cfg != nil && drive.IsRemovable(a.cfg.ExeDir) {
+		return filepath.Join(userDataDir(), "configs", "config.yaml")
+	}
+	return filepath.Join(exeDir(), "configs", "config.yaml")
 }
 
 // GetConfig trả config cho tab Settings.
@@ -123,7 +150,9 @@ func (a *App) StartScan(roots []string) error {
 	if err != nil {
 		return err
 	}
-	eng := engine.New(a.cfg, lib)
+	engineCfg := *a.cfg
+	engineCfg.Report.OutputDir = a.outDir()
+	eng := engine.New(&engineCfg, lib)
 	a.engine = eng
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
@@ -237,6 +266,9 @@ func (a *App) ListRules() ([]rules.Rule, error) {
 
 // rulesFile resolves the disk override for the default rule set.
 func (a *App) rulesFile() string {
+	if drive.IsRemovable(a.cfg.ExeDir) {
+		return filepath.Join(userDataDir(), "rules", "default.json")
+	}
 	dir := a.cfg.Rules.Dir
 	if dir == "" {
 		dir = filepath.Join(a.cfg.ExeDir, "rules")
@@ -262,7 +294,13 @@ func (a *App) SaveRules(list []rules.Rule) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return err
+	}
+	if drive.IsRemovable(a.cfg.ExeDir) {
+		a.cfg.Rules.Dir = filepath.Dir(path)
+	}
+	return nil
 }
 
 // ValidateRule validates a rule without loading the rule library.
@@ -279,11 +317,12 @@ func (a *App) SaveConfig(c *config.Config) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(exeDir(), "configs")
+	path := a.configFile()
+	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), data, 0o644); err != nil {
+	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return err
 	}
 	c.ExeDir = a.cfg.ExeDir
