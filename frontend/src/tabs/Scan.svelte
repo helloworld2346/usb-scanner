@@ -18,8 +18,6 @@
   let errors = $state([])  
   let filter = $state('')  
   let lastFindingCount = 0  
-  let verdict = $state('')  
-  let expanded = $state(null) // path của row đang mở snippet  
   
   let collecting = $derived(scanning && (progress.collecting || progress.total === 0))  
   let pct = $derived.by(() => {  
@@ -70,7 +68,6 @@
       const res = await GetResults()  
       findings = (res.findings || []).sort((a, b) => b.score - a.score)  
       errors = res.errors || []  
-      verdict = res.verdict || ''  
     } finally {  
       loadingResults = false  
     }  
@@ -93,7 +90,6 @@
     lastDuration = null  
     findings = []  
     errors = []  
-    verdict = ''  
     expanded = null  
     lastFindingCount = 0  
     progress = { total: 0, scanned: 0, deep_queue: 0, deep_total: 0, findings: 0, collecting: true }  
@@ -132,14 +128,6 @@
   }  
   function caseLabel(c) {  
     return { TUYET_MAT: 'TUYỆT MẬT', TOI_MAT: 'TỐI MẬT', MAT: 'MẬT', NGHI_NGO: 'NGHI NGỜ' }[c] || c  
-  }  
-  function verdictLabel(v) {  
-    return { VI_PHAM: 'VI PHẠM', NGHI_NGO: 'NGHI NGỜ', SACH: 'SẠCH' }[v] || v  
-  }  
-  function verdictClass(v) {  
-    if (v === 'VI_PHAM') return 'bad'  
-    if (v === 'NGHI_NGO') return 'warn'  
-    return 'good'  
   }  
 </script>  
   
@@ -212,16 +200,6 @@
   
   <!-- Cột phải: verdict + stat độ mật + kết quả -->  
   <div class="col-main">  
-    {#if verdict && !scanning}  
-      <div class="verdict {verdictClass(verdict)}">  
-        <div class="vtext">  
-          <span class="vlabel">Kết luận</span>  
-          <span class="vvalue">{verdictLabel(verdict)}</span>  
-        </div>  
-        <button class="btn-export" onclick={exportReport}>Xuất báo cáo</button>  
-      </div>  
-    {/if}  
-  
     <div class="case-stats">  
       <div class="cstat tuyetmat">  
         <div class="ctext">  
@@ -382,26 +360,6 @@
   .stat.alert .num { color: var(--red); }  
   .num { font-size: 22px; font-weight: 800; }  
   .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }  
-  
-  /* Verdict banner */  
-  .verdict {  
-    display: flex; align-items: center; justify-content: space-between;  
-    border-radius: 12px; padding: 14px 18px; border: 1px solid transparent;  
-  }  
-  .verdict.good { background: #f0fdf4; border-color: #bbf7d0; }  
-  .verdict.warn { background: #fffbeb; border-color: #fde68a; }  
-  .verdict.bad  { background: #fef2f2; border-color: #fecaca; }  
-  .vtext { display: flex; align-items: baseline; gap: 12px; }  
-  .vlabel { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }  
-  .vvalue { font-size: 20px; font-weight: 800; }  
-  .verdict.good .vvalue { color: #15803d; }  
-  .verdict.warn .vvalue { color: #b45309; }  
-  .verdict.bad  .vvalue { color: #b91c1c; }  
-  .btn-export {  
-    padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;  
-    background: var(--accent); color: #fafafa; border: none; cursor: pointer;  
-  }  
-  .btn-export:hover { background: var(--accent-hover); }  
   
   /* Stat card độ mật — tinted card */  
   .case-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }  

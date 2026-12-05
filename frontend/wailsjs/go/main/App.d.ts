@@ -24,4 +24,10 @@ export function OpenPath(arg1:string):Promise<void>;
 
 export function PickDirectory():Promise<string>;
 
+export function SaveConfig(arg1:config.Config):Promise<void>;
+
+export function SaveRules(arg1:Array<rules.Rule>):Promise<void>;
+
 export function StartScan(arg1:Array<string>):Promise<void>;
+
+export function ValidateRule(arg1:rules.Rule):Promise<string>;

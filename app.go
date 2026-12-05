@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"gopkg.in/yaml.v3"
 
 	"usb-secret-scanner/internal/history"
 	"usb-secret-scanner/internal/platform/config"
@@ -103,6 +105,10 @@ func (a *App) configHashParts() []string {
 		a.cfg.Rules.Dir,
 		strings.Join(a.cfg.Scan.Extensions, ","),
 		fmt.Sprint(a.cfg.MinScore()),
+		fmt.Sprint(a.cfg.Scan.MaxFileSizeMB),
+		fmt.Sprint(a.cfg.Scan.IncludeHidden),
+		fmt.Sprint(a.cfg.Scan.IncludeTemp),
+		strings.Join(a.cfg.Scan.SkipPaths, ","),
 	}
 }
 
@@ -227,6 +233,62 @@ func (a *App) ListRules() ([]rules.Rule, error) {
 		return nil, err
 	}
 	return lib.All(), nil
+}
+
+// rulesFile resolves the disk override for the default rule set.
+func (a *App) rulesFile() string {
+	dir := a.cfg.Rules.Dir
+	if dir == "" {
+		dir = filepath.Join(a.cfg.ExeDir, "rules")
+	}
+	return filepath.Join(dir, "default.json")
+}
+
+// SaveRules writes the complete rule set to disk so subsequent scans use it.
+func (a *App) SaveRules(list []rules.Rule) error {
+	for i := range list {
+		if err := rules.Validate(list[i]); err != nil {
+			return err
+		}
+	}
+	path := a.rulesFile()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(map[string]any{
+		"name":  "default",
+		"rules": list,
+	}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+// ValidateRule validates a rule without loading the rule library.
+func (a *App) ValidateRule(r rules.Rule) string {
+	if err := rules.Validate(r); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// SaveConfig writes config.yaml and applies the new configuration immediately.
+func (a *App) SaveConfig(c *config.Config) error {
+	data, err := yaml.Marshal(c)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(exeDir(), "configs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), data, 0o644); err != nil {
+		return err
+	}
+	c.ExeDir = a.cfg.ExeDir
+	a.cfg = c
+	return nil
 }
 
 // ListReports liệt kê scan_report_* trong scanner/ cho tab Lịch sử.

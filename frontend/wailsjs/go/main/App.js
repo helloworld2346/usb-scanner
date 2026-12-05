@@ -42,6 +42,18 @@ export function PickDirectory() {
   return window['go']['main']['App']['PickDirectory']();
 }
 
+export function SaveConfig(arg1) {
+  return window['go']['main']['App']['SaveConfig'](arg1);
+}
+
+export function SaveRules(arg1) {
+  return window['go']['main']['App']['SaveRules'](arg1);
+}
+
 export function StartScan(arg1) {
   return window['go']['main']['App']['StartScan'](arg1);
+}
+
+export function ValidateRule(arg1) {
+  return window['go']['main']['App']['ValidateRule'](arg1);
 }

@@ -1,10 +1,13 @@
 <script>  
   import { onMount } from 'svelte'  
-  import { ListRules } from '../../wailsjs/go/main/App'  
+  import { ListRules, SaveRules, ValidateRule } from '../../wailsjs/go/main/App'
   
   let rules = $state([])  
   let testText = $state('')  
   let search = $state('')  
+  let editing = $state(null)
+  let formErr = $state('')
+  let saving = $state(false)
   
   onMount(async () => {  
     try {  
@@ -58,6 +61,46 @@
       default: return c || '—'  
     }  
   }  
+
+  function newRule() {
+    editing = {
+      id: '', pattern: '', is_regex: false, type: 'text',
+      case_sensitive: false, score: 10, case: 'MAT', requires: '', exclude: []
+    }
+    formErr = ''
+  }
+
+  function editRule(r) {
+    editing = { ...r, exclude: [...(r.exclude || [])] }
+    formErr = ''
+  }
+
+  async function persist() {
+    saving = true
+    formErr = ''
+    try {
+      await SaveRules(rules)
+    } catch (e) {
+      formErr = String(e)
+    } finally {
+      saving = false
+    }
+  }
+
+  function delRule(id) {
+    rules = rules.filter(r => r.id !== id)
+    persist()
+  }
+
+  async function saveEdit() {
+    formErr = await ValidateRule(editing)
+    if (formErr) return
+    const i = rules.findIndex(r => r.id === editing.id)
+    if (i >= 0) rules[i] = editing
+    else rules = [...rules, editing]
+    editing = null
+    persist()
+  }
 </script>  
   
 <div class="rules-page">  
@@ -115,6 +158,7 @@
     <div class="card-head">  
       <input class="search" bind:value={search} placeholder="Tìm theo ID hoặc pattern…" />  
       <span class="muted count">{filtered.length}/{rules.length}</span>  
+      <button class="btn primary" onclick={newRule}>+ Thêm rule</button>
     </div>  
   
     <div class="tbl-wrap">  
@@ -137,7 +181,11 @@
               <td><span class="badge {r.is_regex ? 'b' : 'o'}">{r.is_regex ? 'regex' : 'text'}</span></td>  
               <td><span class="badge {caseBadge(r.case)}">{caseLabel(r.case)}</span></td>  
               <td><span class="score">{r.score}</span></td>  
-              <td class="hitmark">{#if testRule(r)}✓{/if}</td>  
+                <td class="ops">
+                  {#if testRule(r)}<span class="hitmark">✓</span>{/if}
+                  <button class="lnk" onclick={() => editRule(r)}>Sửa</button>
+                  <button class="lnk danger" onclick={() => delRule(r.id)}>Xóa</button>
+                </td>
             </tr>  
           {:else}  
             <tr><td colspan="6" class="empty muted">  
@@ -149,6 +197,41 @@
     </div>  
   </div>  
 </div>  
+
+{#if editing}
+  <div class="overlay" role="presentation">
+    <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
+      <h3>{rules.some(r => r.id === editing.id) ? 'Sửa' : 'Thêm'} rule</h3>
+      <label>ID <input type="text" bind:value={editing.id} /></label>
+      <label>Pattern <input type="text" bind:value={editing.pattern} /></label>
+      <div class="row">
+        <label>Điểm <input type="number" bind:value={editing.score} /></label>
+        <label>Độ mật
+          <select bind:value={editing.case}>
+            <option value="MAT">MẬT</option>
+            <option value="TOI_MAT">TỐI MẬT</option>
+            <option value="TUYET_MAT">TUYỆT MẬT</option>
+            <option value="NGHI_NGO">NGHI NGỜ</option>
+          </select>
+        </label>
+      </div>
+      <div class="row checks">
+        <label><input type="checkbox" bind:checked={editing.is_regex} /> Regex</label>
+        <label><input type="checkbox" bind:checked={editing.case_sensitive} /> Phân biệt hoa thường</label>
+        <label><input type="checkbox" checked={editing.requires === 'ocr'} onchange={(e) => editing.requires = e.target.checked ? 'ocr' : ''} /> Chỉ OCR</label>
+      </div>
+      <label>Exclude (phân cách bởi dấu ;)
+        <input type="text" value={(editing.exclude || []).join('; ')}
+          oninput={(e) => editing.exclude = e.target.value.split(';').map(s => s.trim()).filter(Boolean)} />
+      </label>
+      {#if formErr}<p class="err">{formErr}</p>{/if}
+      <div class="actions">
+        <button class="btn ghost" onclick={() => editing = null}>Hủy</button>
+        <button class="btn primary" onclick={saveEdit} disabled={saving}>Lưu</button>
+      </div>
+    </div>
+  </div>
+{/if}
   
 <style>  
   .rules-page { display: flex; flex-direction: column; gap: 16px; }  
@@ -247,4 +330,21 @@
   
   .empty { padding: 28px 0; text-align: center; }  
   .muted { color: var(--muted); }  
+
+  .ops { white-space: nowrap; }
+  .lnk { background: none; color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 6px; }
+  .lnk.danger { color: var(--red); }
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.4); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .modal { background: var(--card); border-radius: 14px; padding: 22px; width: 440px; display: flex; flex-direction: column; gap: 12px; }
+  .modal h3 { margin: 0; font-size: 16px; }
+  .modal label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .modal input[type="text"], .modal input[type="number"], .modal select { padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+  .modal .row { display: flex; gap: 12px; }
+  .modal .row label { flex: 1; }
+  .modal .checks { flex-direction: row; }
+  .modal .checks label { flex-direction: row; align-items: center; gap: 6px; }
+  .err { color: var(--red); font-size: 12px; margin: 0; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .actions .btn { width: auto; }
+  .actions .btn.ghost { width: auto; margin-top: 0; padding: 8px 14px; }
 </style>  

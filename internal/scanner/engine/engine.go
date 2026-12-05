@@ -162,19 +162,12 @@ func (e *Engine) scanOne(ctx context.Context, fi fsutil.FileInfo, jobs chan<- fs
 		return
 	}
 	if len(strings.TrimSpace(text)) < e.cfg.Deep.MinTextLen {
-		// chỉ deep scan pdf + ảnh, và chỉ khi tools có sẵn —
-		// office ít text không có gì để OCR
 		if e.deepOK {
 			switch fi.Ext {
 			case "pdf", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "gif":
-				e.deepQ.Add(1)
-				e.deepTotal.Add(1)
-				select {
-				case jobs <- fi:
-				case <-ctx.Done():
-					e.deepQ.Add(-1)
-					e.deepTotal.Add(-1)
-				}
+				e.enqueueDeep(ctx, fi, jobs)
+			case "docx", "xlsx", "pptx":
+				e.enqueueOfficeMedia(ctx, fi, jobs)
 			}
 		}
 		return
@@ -206,6 +199,41 @@ func (e *Engine) extract(fi fsutil.FileInfo) (string, error) {
 		return pdf.Extract(fi.Path, e.cfg.Scan.ScanScope)
 	default: // image + loại khác: không có text -> deep queue
 		return "", nil
+	}
+}
+
+func (e *Engine) enqueueDeep(ctx context.Context, fi fsutil.FileInfo, jobs chan<- fsutil.FileInfo) {
+	e.deepQ.Add(1)
+	e.deepTotal.Add(1)
+	select {
+	case jobs <- fi:
+	case <-ctx.Done():
+		e.deepQ.Add(-1)
+		e.deepTotal.Add(-1)
+	}
+}
+
+// enqueueOfficeMedia extracts embedded images and sends each image to OCR.
+func (e *Engine) enqueueOfficeMedia(ctx context.Context, fi fsutil.FileInfo, jobs chan<- fsutil.FileInfo) {
+	outDir := config.OutputDir(e.cfg.ExeDir, e.cfg.Report.OutputDir)
+	sum := sha256.Sum256([]byte(fi.Path))
+	tmp := filepath.Join(outDir, "tmp", "media", hex.EncodeToString(sum[:])[:12])
+	imgs, err := ooxml.ExtractMedia(fi.Path, tmp)
+	if err != nil || len(imgs) == 0 {
+		return
+	}
+	for _, p := range imgs {
+		st, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(p), "."))
+		e.enqueueDeep(ctx, fsutil.FileInfo{
+			Path:    p,
+			Ext:     ext,
+			Size:    st.Size(),
+			ModTime: st.ModTime().Unix(),
+		}, jobs)
 	}
 }
 

@@ -48,6 +48,17 @@ type ruleSetFile struct {
 	Rules   []Rule `json:"rules"`
 }
 
+// Validate checks a rule before it is saved.
+func Validate(r Rule) error {
+	if r.ID == "" {
+		return fmt.Errorf("id trống")
+	}
+	if r.Pattern == "" {
+		return fmt.Errorf("pattern trống")
+	}
+	return r.compile()
+}
+
 // Library tập rule đã compile, precompute 1 lần trong engine.New().
 type Library struct {
 	byType  map[string][]*Rule // "text" | "stamp"
